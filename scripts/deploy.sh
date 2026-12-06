@@ -53,8 +53,9 @@ ut() { aws cloudformation describe-stacks --stack-name "$PREFIX-$1" \
 
 echo "==> 1/8 Validerar mallarna"
 for lager in natverk data iam webb overvakning budget; do
-  aws cloudformation validate-template --template-body "file://$MALLAR/$lager.yaml" >/dev/null
-  echo "    $lager.yaml OK"
+  R="$AWS_DEFAULT_REGION"; [ "$lager" = budget ] && R=us-east-1   # Budgets-typen finns inte i eu-north-1
+  aws cloudformation validate-template --region "$R" --template-body "file://$MALLAR/$lager.yaml" >/dev/null
+  echo "    $lager.yaml OK ($R)"
 done
 
 echo "==> 2/8 Admin-natet (far na /wp-admin och ta IT-driftens roll)"
