@@ -41,10 +41,19 @@ per_zon() {  # friska servrar per zon
     --output text | tr '\t' '\n' | sort | uniq -c | awk '{printf "%s:%s ", $2, $1}'
 }
 rds() { aws rds describe-db-instances --db-instance-identifier "$DB_ID" --query "DBInstances[0].$1" --output text; }
+DB_HOST=$(ut data DbEndpoint)
+db_zon() {  # var primaren faktiskt ligger: endpointens DNS pekar alltid pa primaren.
+            # RDS-falten AvailabilityZone/SecondaryAvailabilityZone uppdateras forst lang tid efter ett byte.
+  local ip
+  ip=$(getent hosts "$DB_HOST" | awk '{print $1; exit}')
+  [ -z "$ip" ] && { echo "?"; return; }
+  aws ec2 describe-network-interfaces --filters "Name=addresses.private-ip-address,Values=$ip" \
+    --query 'NetworkInterfaces[0].AvailabilityZone' --output text
+}
 
 zon_for() { aws ec2 describe-subnets --subnet-ids "$1" --query 'Subnets[0].AvailabilityZone' --output text; }
 ZON_A=$(zon_for "$SUB_A"); ZON_B=$(zon_for "$SUB_B")
-DB_ZON=$(rds AvailabilityZone)
+DB_ZON=$(db_zon)
 case "${1:-}" in
   a) BORT=a ;;
   b) BORT=b ;;
@@ -55,7 +64,7 @@ if [ "$BORT" = a ]; then ZON_BORT=$ZON_A; ZON_KVAR=$ZON_B; SUB_KVAR=$SUB_B
 else ZON_BORT=$ZON_B; ZON_KVAR=$ZON_A; SUB_KVAR=$SUB_A; fi
 DESIRED=$(asg DesiredCapacity)
 echo "Nordvik - zonbortfall ($ZON_BORT), $(date '+%Y-%m-%d %H:%M')"
-echo "Fore: servrar per zon $(per_zon)| databasen primar i $DB_ZON, standby i $(rds SecondaryAvailabilityZone)"
+echo "Fore: servrar per zon $(per_zon)| databasen primar i $DB_ZON (enligt DNS)"
 
 LOGG=$(mktemp); KROPP=$(mktemp)
 (
@@ -86,8 +95,8 @@ for _ in $(seq 1 90); do
   sleep 10
   NU=$(( $(date +%s) - T0 ))
   Z=$(per_zon); S=$(rds DBInstanceStatus)
-  printf "    +%-5s servrar per zon: %-28s databas: %s i %s\n" "${NU}s" "$Z" "$S" "$(rds AvailabilityZone)"
-  DBZ=$(rds AvailabilityZone)   # uppdateras nagon minut efter sjalva bytet
+  DBZ=$(db_zon)
+  printf "    +%-5s servrar per zon: %-28s databas: %s i %s\n" "${NU}s" "$Z" "$S" "$DBZ"
   if [[ "$Z" != *"$ZON_BORT"* ]] && [[ "$Z" =~ :([0-9]+) ]] && [ "${BASH_REMATCH[1]}" -ge "$DESIRED" ] \
      && [ "$S" = available ] && { [ "$(rds MultiAZ)" != True ] || [ "$DBZ" = "$ZON_KVAR" ]; }; then
     break
@@ -104,7 +113,7 @@ if [ "$LYCKADE" -lt "$TOTALT" ]; then
   echo "    Misslyckade anrop (tid och kod):"
   grep -v ' 200$' "$LOGG" | sed 's/^/      /'
 fi
-echo "    Efter: servrar per zon $(per_zon)| databasen primar i $(rds AvailabilityZone)"
+echo "    Efter: servrar per zon $(per_zon)| databasen primar i $(db_zon) (enligt DNS)"
 echo "    RDS egen handelselogg:"
 aws rds describe-events --source-type db-instance --source-identifier "$DB_ID" --duration 30 \
   --query 'Events[].[Date,Message]' --output text | sed 's/^/      /' | tail -8
