@@ -28,13 +28,21 @@ TAGGAR=(Projekt=nordvik-portal "Miljo=$PREFIX" Agare=it-drift)
 ROLLBACK=()
 [ "${FELSOK:-0}" = 1 ] && ROLLBACK=(--disable-rollback)
 
-stada() {  # en stack som misslyckades forsta gangen (ROLLBACK_COMPLETE) tas bort fore nytt forsok
-  local s
-  s=$(aws cloudformation describe-stacks --stack-name "$1" --query 'Stacks[0].StackStatus' --output text 2>/dev/null || true)
+stada() {  # vantar ut en stack som fortfarande bygger (t.ex. efter att CloudShell kopplats ifran)
+           # och tar bort en som misslyckades forsta gangen (ROLLBACK_COMPLETE) fore nytt forsok
+  local s r="${REGION:-$AWS_DEFAULT_REGION}"
+  status() { aws cloudformation describe-stacks --region "$r" --stack-name "$1" \
+    --query 'Stacks[0].StackStatus' --output text 2>/dev/null || true; }
+  s=$(status "$1")
+  if [[ "$s" == *_IN_PROGRESS ]]; then
+    echo "    $1 haller redan pa ($s), vantar tills den ar klar"
+    while [[ "$s" == *_IN_PROGRESS ]]; do sleep 30; s=$(status "$1"); printf '.'; done
+    echo " $s"
+  fi
   if [ "$s" = ROLLBACK_COMPLETE ]; then
     echo "    $1 misslyckades forra gangen (ROLLBACK_COMPLETE), tar bort den forst"
-    aws cloudformation delete-stack --stack-name "$1"
-    aws cloudformation wait stack-delete-complete --stack-name "$1"
+    aws cloudformation delete-stack --region "$r" --stack-name "$1"
+    aws cloudformation wait stack-delete-complete --region "$r" --stack-name "$1"
   fi
 }
 stack() {  # lager parametrar...   (REGION=us-east-1 stack ... for budgeten)
