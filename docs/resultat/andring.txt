@@ -1,0 +1,22 @@
+scripts $ bash andring.sh
+    (lokala avvikelser fran parametrar/lokal.env: 1 st)
+==> nordvik-iam: AdminCidr 31.208.29.95/32 -> 198.51.100.0/24
+    --------------------------------------------------------
+    |                   DescribeChangeSet                  |
+    +--------+----------+--------------+-------------------+
+    | Atgard | Ersatts  |   Resurs     |        Typ        |
+    +--------+----------+--------------+-------------------+
+    |  Modify|  False   |  DriftGroup  |  AWS::IAM::Group  |
+    |  Modify|  False   |  DriftRole   |  AWS::IAM::Role   |
+    +--------+----------+--------------+-------------------+
+    Bara visat. Kor med --kor for att genomfora.
+==> nordvik-webb: AdminCidr 31.208.29.95/32 -> 198.51.100.0/24
+    ----------------------------------------------------------
+    |                    DescribeChangeSet                   |
+    +---------+----------------------------------------------+
+    |  Atgard |  Modify                                      |
+    |  Ersatts|  False                                       |
+    |  Resurs |  AdminFranAdminNat                           |
+    |  Typ    |  AWS::ElasticLoadBalancingV2::ListenerRule   |
+    +---------+----------------------------------------------+
+    Bara visat. Kor med --kor for att genomfora.
