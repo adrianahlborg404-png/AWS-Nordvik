@@ -1,0 +1,34 @@
+scripts $ bash fel.sh
+    (lokala avvikelser fran parametrar/lokal.env: 1 st)
+Nordvik - feltest (en server kraschar), 2026-12-06 14:23
+Friska servrar fore: i-042007c9a667139ba i-0977495a420bdb6c2 i-0701e1fb1fa2cdbbf (desired 3)
+Server som kraschar: i-042007c9a667139ba i eu-north-1a
+
+==> 14:24:06 Terminerar i-042007c9a667139ba (simulerad krasch)
+==> Foljer load balancern och Auto Scaling (max 12 min)
+    +21s  load balancern skickar inte langre trafik till i-042007c9a667139ba
+    +81s  Auto Scaling har startat ersattaren i-00bc74d962a4ee986
+    +157s  ersattaren i-00bc74d962a4ee986 ar frisk och far trafik
+
+==> Sammanfattning
+    Anrop via load balancern under testet: 87, lyckade (200): 85, misslyckade: 2
+    Misslyckade anrop (tid och kod):
+      14:24:21 000
+      14:24:26 000
+    Tid tills load balancern slutade anvanda den kraschade servern: 21s
+    Tid tills ersattaren var frisk och fick trafik: 157s
+    Servrar som svarade (antal anrop):
+            2 i-00bc74d962a4ee986 eu-north-1a
+            2 i-042007c9a667139ba eu-north-1a
+           42 i-0701e1fb1fa2cdbbf eu-north-1b
+           41 i-0977495a420bdb6c2 eu-north-1b
+
+==> Auto Scalings logg
+    2026-12-06T13:25:26.876000+00:00
+      Successful
+      Launching a new EC2 instance: i-00bc74d962a4ee986
+      At 2026-12-06T13:25:25Z an instance was launched in response to an unhealthy instance needing to be replaced.
+    2026-12-06T13:25:25.349000+00:00
+      Successful
+      Terminating EC2 instance: i-042007c9a667139ba
+      At 2026-12-06T13:25:25Z an instance was taken out of service in response to an EC2 health check indicating it has been terminated or stopped.

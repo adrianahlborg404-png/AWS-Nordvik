@@ -1,0 +1,50 @@
+scripts $ bash last.sh
+    (lokala avvikelser fran parametrar/lokal.env: 1 st)
+Nordvik - belastningstest, 2026-12-06 14:10
+Grupp nordvik-web-asg: 2 servrar, mal snitt-CPU 50 %, max 6 servrar
+
+==> Startar 120 besokare i 12 minuter mot http://nordvik-alb-856715330.eu-north-1.elb.amazonaws.com
+
+==> Foljer gruppen var 30:e sekund
+    TID      SNITT-CPU ONSKADE   I TJANST   FRISKA I ALB  SIDVISNINGAR
+    14:10:41 2%        2         2          2             236
+    14:11:18 24%       2         2          2             1260
+    14:11:57 24%       2         2          2             2349
+    14:12:34 77%       2         2          2             3346
+    14:13:13 76%       2         2          2             4407
+    14:13:52 76%       2         2          2             5498
+    14:14:29 74%       3         2          2             6531
+    14:15:07 74%       3         3          2             7594
+    14:15:45 74%       3         3          3             8666
+    14:16:22 74%       3         3          3             9721
+    14:17:00 74%       3         3          3             10803
+    14:17:38 48%       3         3          3             11901
+    14:18:16 48%       3         3          3             12956
+    14:18:53 48%       3         3          3             14015
+    14:19:30 47%       3         3          3             15091
+    14:20:08 48%       3         3          3             16138
+    14:20:45 48%       3         3          3             17213
+    14:21:23 47%       3         3          3             18275
+    14:22:01 47%       3         3          3             19351
+
+==> Sammanfattning
+    Servrar fore: 2, som mest under testet: 3, nu friska bakom ALB: 3
+    Sidvisningar: 20206, lyckade (200): 20200 (100.0 %)
+    Svarstid: median 0.20 s, 95:e percentil 0.47 s
+    Svar med kod:       6 500
+
+==> Auto Scalings logg (senaste aktiviteterna)
+    2026-12-06T13:14:27.871000+00:00
+      Successful
+      Launching a new EC2 instance: i-0977495a420bdb6c2
+      At 2026-12-06T13:14:21Z a monitor alarm TargetTracking-nordvik-web-asg-AlarmHigh-... in state ALARM triggered policy nordvik-webb-CpuScalingPolicy-... changing the desired capacity from 2 to 3.  At 2026-12-06T13:14:26Z an instance was started in response to a difference between desired and actual capacity, increasing the capacity from 2 to 3.
+    2026-12-06T12:53:35.535000+00:00
+      Successful
+      Launching a new EC2 instance: i-042007c9a667139ba
+      At 2026-12-06T12:53:31Z a user request update of AutoScalingGroup constraints to min: 2, max: 6, desired: 2 changing the desired capacity from 0 to 2. ...
+    2026-12-06T12:53:35.364000+00:00
+      Successful
+      Launching a new EC2 instance: i-0701e1fb1fa2cdbbf
+      At 2026-12-06T12:53:31Z a user request update of AutoScalingGroup constraints to min: 2, max: 6, desired: 2 changing the desired capacity from 0 to 2. ...
+
+    Gruppen skalar in till 2 igen efter cirka 15 minuter under malet.

@@ -108,6 +108,7 @@ Om Free plan även hade stoppat RDS Multi-AZ hade samma fil använts (`DB_MULTI_
 | `verify.sh`: konsultrollen fick `explicitDeny` på läsning | Testet skickade inte med regionen till IAM-simulatorn, så regionspärren slog till. Rollen var rätt, testet var fel. | Testet skickar `aws:RequestedRegion=eu-north-1`, som det redan gjorde för driftrollen |
 | `verify.sh`: key pair blev tomt i stället för `None` | AWS utelämnar fältet när servern saknar nyckel | Tomt räknas som ingen nyckel |
 | `verify.sh`: livscykeln blev `None/None` | S3 lagrar prefixet i ett annat fält än testet läste | Reglerna slås upp på sina ID:n |
+| `zon.sh` slog ut zon a medan databasens primär låg i zon b, så failovern flyttade databasen *in i* zonen som skulle vara borta | Testet valde alltid zon a | Testet slår nu ut zonen där databasens primär ligger, vilket är det värsta fallet, och väntar tills RDS rapporterar den nya zonen. Det skriver också ut RDS egen händelselogg. |
 
 ## CI
 

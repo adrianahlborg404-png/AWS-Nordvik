@@ -1,0 +1,105 @@
+Portal: http://nordvik-alb-856715330.eu-north-1.elb.amazonaws.com   Admin-nat: 31.208.29.95/32
+
+==> 1/7 IaC: stackarna och drift (Delmoment 5)
+  nordvik-natverk: klar och utan drift                       forvantat JA/IN_SYNC    fick JA/IN_SYNC    [OK]
+  nordvik-data: klar och utan drift                          forvantat JA/IN_SYNC    fick JA/IN_SYNC    [OK]
+  nordvik-iam: klar och utan drift                           forvantat JA/IN_SYNC    fick JA/IN_SYNC    [OK]
+  nordvik-webb: klar och utan drift                          forvantat JA/IN_SYNC    fick JA/IN_SYNC    [OK]
+  nordvik-overvakning: klar och utan drift                   forvantat JA/IN_SYNC    fick JA/IN_SYNC    [OK]
+
+==> 2/7 IAM: least privilege, provat i IAM policy simulator (Delmoment 2)
+    Serverrollen nordvik-web-role
+    skriva backup i S3                                       forvantat allowed       fick allowed       [OK]
+    lasa backup i S3                                         forvantat allowed       fick allowed       [OK]
+    radera backup i S3                                       forvantat explicitDeny  fick explicitDeny  [OK]
+    lasa databasens hemlighet                                forvantat allowed       fick allowed       [OK]
+    stanga av en server                                      forvantat implicitDeny  fick implicitDeny  [OK]
+    Konsultrollen nordvik-konsult-read
+    lasa instanser                                           forvantat allowed       fick allowed       [OK]
+    lasa larm                                                forvantat allowed       fick allowed       [OK]
+    lasa loggar                                              forvantat allowed       fick allowed       [OK]
+    stanga av en server                                      forvantat implicitDeny  fick implicitDeny  [OK]
+    lasa backup (persondata)                                 forvantat explicitDeny  fick explicitDeny  [OK]
+    lasa databasens hemlighet                                forvantat explicitDeny  fick explicitDeny  [OK]
+    logga in pa en server (SSM)                              forvantat explicitDeny  fick explicitDeny  [OK]
+    Driftrollen nordvik-drift-admin
+    starta server i Sverige                                  forvantat allowed       fick allowed       [OK]
+    starta server i Irland (data utanfor Sverige)            forvantat explicitDeny  fick explicitDeny  [OK]
+    Anvandarna: far bara ta sin roll, med MFA (och admin-natet for drift)
+    drift-1 tar driftrollen, MFA + admin-natet               forvantat allowed       fick allowed       [OK]
+    drift-1 tar driftrollen fran annat nat                   forvantat implicitDeny  fick implicitDeny  [OK]
+    drift-1 tar driftrollen utan MFA                         forvantat implicitDeny  fick implicitDeny  [OK]
+    drift-1 startar en server utan roll                      forvantat implicitDeny  fick implicitDeny  [OK]
+    konsulten tar konsultrollen med MFA                      forvantat allowed       fick allowed       [OK]
+    konsulten tar driftrollen                                forvantat implicitDeny  fick implicitDeny  [OK]
+  Lagrade atkomstnycklar (anvandare)                         forvantat 0             fick 0             [OK]
+
+==> 3/7 Natverk och sakerhet: defense in depth (Delmoment 3)
+  Databasen: ingen publik adress (PubliclyAccessible)        forvantat False         fick False         [OK]
+  Databasens adress ar privat (10.20.22.212)                 forvantat JA            fick JA            [OK]
+  Databasen fran internet (port 3306)                        forvantat BLOCKERAT     fick BLOCKERAT     [OK]
+  Datasubnaten: routes ut till internet                      forvantat 0             fick 0             [OK]
+  db-sg: regler fran IP-adresser (bara fran web-sg)          forvantat 0             fick 0             [OK]
+  Portalen fran internet (/)                                 forvantat 200           fick 200           [OK]
+  /wp-admin fran annat nat an admin-natet                    forvantat 403           fick 403           [OK]
+  /wp-admin/admin-ajax.php (behovs av sajten)                forvantat 400           fick 400           [OK]
+  HTTP direkt till en webbserver (forbi ALB)                 forvantat BLOCKERAT     fick BLOCKERAT     [OK]
+  SSH till en webbserver                                     forvantat BLOCKERAT     fick BLOCKERAT     [OK]
+  Servrarna: key pair (SSH-nyckel)                           forvantat None          fick None          [OK]
+  Servrarna: IMDSv2 kravs                                    forvantat required      fick required      [OK]
+  Servrarna: krypterad disk                                  forvantat True          fick True          [OK]
+  VPC Flow Logs aktiva                                       forvantat ACTIVE        fick ACTIVE        [OK]
+
+==> 4/7 Storage, databas och backup (Delmoment 4)
+  RDS Multi-AZ (standby i andra zonen)                       forvantat True          fick True          [OK]
+    Primar i eu-north-1b, standby i eu-north-1a
+  RDS automatiska backuper (dagar)                           forvantat 1             fick 1             [OK]
+  RDS krypterad                                              forvantat True          fick True          [OK]
+  EFS: mount targets i tva zoner                             forvantat 2             fick 2             [OK]
+  EFS krypterad                                              forvantat True          fick True          [OK]
+  i-042007c9a667139ba: EFS monterad, databas nas             forvantat EFS DB-OK     fick EFS DB-OK     [OK]
+  i-0701e1fb1fa2cdbbf: EFS monterad, databas nas             forvantat EFS DB-OK     fick EFS DB-OK     [OK]
+  Backup-bucket: versionering                                forvantat Enabled       fick Enabled       [OK]
+  Backup-bucket: livscykel 30 dagar (db/ filer/)             forvantat 30/30         fick 30/30         [OK]
+    Kor backup pa i-042007c9a667139ba (databas och filer)...
+      2026-12-06T13:07:25Z Backup klar: databas s3://nordvik-backup-adrianahlborg-01/db/wordpress-20261206.sql.gz (148K)
+      2026-12-06T13:07:26Z Backup klar: filer s3://nordvik-backup-adrianahlborg-01/filer/uploads (12K)
+  Dagens databasdump i S3 (wordpress-20261206.sql.gz)        forvantat JA            fick JA            [OK]
+  Servern forsoker radera dagens backup                      forvantat NEKAD         fick NEKAD         [OK]
+  Backupen finns kvar efter forsoket                         forvantat JA            fick JA            [OK]
+
+==> 5/7 Skalbarhet och tillganglighet (Delmoment 6)
+  ALB aktiv i tva zoner                                      forvantat active/2      fick active/2      [OK]
+  Friska servrar bakom ALB (= desired 2)                     forvantat 2             fick 2             [OK]
+    20 anrop till /server.txt:
+            9 i-042007c9a667139ba eu-north-1a 10.20.11.162
+           11 i-0701e1fb1fa2cdbbf eu-north-1b 10.20.12.58
+  Olika zoner som svarade                                    forvantat 2             fick 2             [OK]
+  Min / max servrar                                          forvantat 2/6           fick 2/6           [OK]
+  Health check-typ                                           forvantat ELB           fick ELB           [OK]
+  Target tracking, mal for snitt-CPU (%)                     forvantat 50            fick 50            [OK]
+    Schemalagd skalning (manadsskiftet):
+      cron 0 6 25 * * (Europe/Stockholm): min 4 servrar
+      cron 0 6 3 * * (Europe/Stockholm): min 2 servrar
+  Schemalagda atgarder (25:e och 3:e)                        forvantat 2             fick 2             [OK]
+
+==> 6/7 Central monitorering (Delmoment 7)
+  i-042007c9a667139ba: CloudWatch-agenten kor                forvantat running       fick running       [OK]
+  i-0701e1fb1fa2cdbbf: CloudWatch-agenten kor                forvantat running       fick running       [OK]
+  Matvarde mem_used_percent for gruppen finns                forvantat JA            fick JA            [OK]
+  Matvarde disk_used_percent for gruppen finns               forvantat JA            fick JA            [OK]
+  Larm CPU (grans/antal x period)                            forvantat 70%/5x60s     fick 70%/5x60s     [OK]
+  Larm minne                                                 forvantat 80%/5x60s     fick 80%/5x60s     [OK]
+  Larm disk                                                  forvantat 80%/1x300s    fick 80%/1x300s    [OK]
+  Larm som skickar till driftmejlet (SNS)                    forvantat 9             fick 9             [OK]
+  E-postprenumerationen bekraftad                            forvantat JA            fick JA            [OK]
+  Canaryn ser portalen utifran {"uppe":1,"status":200,"ms":160} forvantat 1             fick 1             [OK]
+  Budget per manad (USD)                                     forvantat 120           fick 120           [OK]
+
+==> 7/7 All data i Sverige
+  Backup-bucketens region                                    forvantat eu-north-1    fick eu-north-1    [OK]
+  Databasens zoner                                           forvantat eu-north-1    fick eu-north-1    [OK]
+  Webbservrarnas zoner                                       forvantat eu-north-1    fick eu-north-1    [OK]
+
+==> Sammanfattning: 73 OK, 0 FEL
+    Nasta steg: bash last.sh, bash fel.sh, bash zon.sh, bash backup.sh

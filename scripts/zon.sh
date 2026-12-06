@@ -3,15 +3,17 @@
 # zon.sh - Nordvik Fastigheter AB, hyresgastportal
 # Simulerar att en hel Availability Zone faller bort, medan portalen
 # anropas varannan sekund:
-#   1. Webbservrarna: zon a tas bort ur Auto Scaling-gruppen. Gruppen
-#      flyttar alla servrar till zon b.
-#   2. Databasen: RDS Multi-AZ tvingas byta till standbyn i andra zonen
-#      (reboot med failover), precis som vid ett zonbortfall.
+#   1. Zonen som faller bort ar den dar databasens primar ligger (det
+#      varsta fallet: bade webb och databas drabbas). Zonen tas bort ur
+#      Auto Scaling-gruppen, som flyttar alla servrar till den andra zonen.
+#   2. Databasen: RDS Multi-AZ tvingas byta till standbyn i den andra
+#      zonen (reboot med failover), precis som vid ett zonbortfall.
 #   3. Sammanfattar: andel lyckade anrop, servrar per zon fore/efter
 #      och databasens zon fore/efter.
 #   4. Aterstaller gruppen till bada zonerna (ingen drift mot koden).
 #
-#   bash zon.sh
+#   bash zon.sh          # zonen dar databasens primar ligger
+#   bash zon.sh a|b      # valj zon sjalv
 #
 # Avgransning: en riktig zon kan inte stangas av. Load balancerns nod i
 # zon a finns kvar under testet. I verkligheten tar AWS bort den ur DNS.
@@ -40,10 +42,20 @@ per_zon() {  # friska servrar per zon
 }
 rds() { aws rds describe-db-instances --db-instance-identifier "$DB_ID" --query "DBInstances[0].$1" --output text; }
 
-ZON_A=$(aws ec2 describe-subnets --subnet-ids "$SUB_A" --query 'Subnets[0].AvailabilityZone' --output text)
+zon_for() { aws ec2 describe-subnets --subnet-ids "$1" --query 'Subnets[0].AvailabilityZone' --output text; }
+ZON_A=$(zon_for "$SUB_A"); ZON_B=$(zon_for "$SUB_B")
+DB_ZON=$(rds AvailabilityZone)
+case "${1:-}" in
+  a) BORT=a ;;
+  b) BORT=b ;;
+  "") if [ "$DB_ZON" = "$ZON_B" ]; then BORT=b; else BORT=a; fi ;;
+  *) echo "Anvandning: bash zon.sh [a|b]"; exit 1 ;;
+esac
+if [ "$BORT" = a ]; then ZON_BORT=$ZON_A; ZON_KVAR=$ZON_B; SUB_KVAR=$SUB_B
+else ZON_BORT=$ZON_B; ZON_KVAR=$ZON_A; SUB_KVAR=$SUB_A; fi
 DESIRED=$(asg DesiredCapacity)
-echo "Nordvik - zonbortfall ($ZON_A), $(date '+%Y-%m-%d %H:%M')"
-echo "Fore: servrar per zon $(per_zon)| databasen primar i $(rds AvailabilityZone), standby i $(rds SecondaryAvailabilityZone)"
+echo "Nordvik - zonbortfall ($ZON_BORT), $(date '+%Y-%m-%d %H:%M')"
+echo "Fore: servrar per zon $(per_zon)| databasen primar i $DB_ZON, standby i $(rds SecondaryAvailabilityZone)"
 
 LOGG=$(mktemp); KROPP=$(mktemp)
 (
@@ -58,12 +70,12 @@ trap 'kill $ANROPARE 2>/dev/null; rm -f "$LOGG" "$KROPP"' EXIT
 sleep 10
 
 echo ""
-echo "==> $(date +%H:%M:%S) Zon $ZON_A faller bort"
-aws autoscaling update-auto-scaling-group --auto-scaling-group-name "$ASG" --vpc-zone-identifier "$SUB_B"
-echo "    webbservrarna: bara zon b far anvandas"
+echo "==> $(date +%H:%M:%S) Zon $ZON_BORT faller bort"
+aws autoscaling update-auto-scaling-group --auto-scaling-group-name "$ASG" --vpc-zone-identifier "$SUB_KVAR"
+echo "    webbservrarna: bara $ZON_KVAR far anvandas"
 if [ "$(rds MultiAZ)" = True ]; then
   aws rds reboot-db-instance --db-instance-identifier "$DB_ID" --force-failover >/dev/null
-  echo "    databasen: failover till standbyn startad"
+  echo "    databasen: failover till standbyn i $ZON_KVAR startad"
 else
   echo "    databasen: inte Multi-AZ, ingen failover (se dokumentationen)"
 fi
@@ -75,7 +87,9 @@ for _ in $(seq 1 90); do
   NU=$(( $(date +%s) - T0 ))
   Z=$(per_zon); S=$(rds DBInstanceStatus)
   printf "    +%-5s servrar per zon: %-28s databas: %s i %s\n" "${NU}s" "$Z" "$S" "$(rds AvailabilityZone)"
-  if [[ "$Z" != *"$ZON_A"* ]] && [[ "$Z" =~ :([0-9]+) ]] && [ "${BASH_REMATCH[1]}" -ge "$DESIRED" ] && [ "$S" = available ]; then
+  DBZ=$(rds AvailabilityZone)   # uppdateras nagon minut efter sjalva bytet
+  if [[ "$Z" != *"$ZON_BORT"* ]] && [[ "$Z" =~ :([0-9]+) ]] && [ "${BASH_REMATCH[1]}" -ge "$DESIRED" ] \
+     && [ "$S" = available ] && { [ "$(rds MultiAZ)" != True ] || [ "$DBZ" = "$ZON_KVAR" ]; }; then
     break
   fi
 done
@@ -91,6 +105,9 @@ if [ "$LYCKADE" -lt "$TOTALT" ]; then
   grep -v ' 200$' "$LOGG" | sed 's/^/      /'
 fi
 echo "    Efter: servrar per zon $(per_zon)| databasen primar i $(rds AvailabilityZone)"
+echo "    RDS egen handelselogg:"
+aws rds describe-events --source-type db-instance --source-identifier "$DB_ID" --duration 30 \
+  --query 'Events[].[Date,Message]' --output text | sed 's/^/      /' | tail -8
 
 echo ""
 echo "==> Aterstaller gruppen till bada zonerna (som i koden)"
