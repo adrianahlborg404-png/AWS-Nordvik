@@ -14,7 +14,7 @@ Nordvik Fastigheter AB förvaltar bostäder och lokaler och ska driftsätta en h
 | 10–20 besökare dagtid, upp mot 120 vid månadsskiftet. En `t3.micro` klarar ~30 vid 70 % CPU | Auto Scaling 2–6 servrar, target tracking på 50 % CPU och schemalagd skalning: minst 4 servrar den 25:e–2:a |
 | Ska svara även om en server eller en hel zon faller bort | ALB och servrar i två zoner, RDS **Multi-AZ** och EFS i båda zonerna |
 | Databas 2 GB (+100 MB/mån), filer 20 GB (+500 MB/mån) | RDS MariaDB 20 GB `gp3`, EFS för uppladdade filer, med IA-lagring efter 30 dagar |
-| Backup 30 dagar, utanför servrarna | Nattlig databasdump och filspegel i S3 med versionering och livscykel 30 dagar, plus RDS egna backuper 30 dagar |
+| Backup 30 dagar, utanför servrarna | Nattlig databasdump och filspegel i S3 med versionering och livscykel 30 dagar. Dessutom RDS egna backuper: 30 dagar på ett betalt konto, 1 dag på AWS Free plan (se nedan) |
 | Servrarna läser och skriver backup men raderar inte, inga nycklar på servrarna | Serverroll via instance profile. Uttryckligt *Deny* på radering i både rollen och bucket policyn. Bara via VPC:ts S3-endpoint |
 | IT-drift (3 personer) administrerar, extern konsult får bara läsa | Grupper som bara får ta en roll: `nordvik-drift-admin` (MFA och admin-nätet) och `nordvik-konsult-read` (MFA, ViewOnly, nekas data) |
 | Databasen aldrig nåbar från internet | Datasubnät utan route ut, NACL per lager, `PubliclyAccessible: false`, `db-sg` bara från `web-sg` |
@@ -51,6 +51,9 @@ I AWS CloudShell, region Stockholm:
 git clone https://github.com/adrianahlborg404-png/AWS-Nordvik.git
 cd AWS-Nordvik/scripts
 
+# Bara på ett konto med AWS Free plan (se nedan):
+echo RDS_BACKUP_DAGAR=1 > ../parametrar/lokal.env
+
 bash deploy.sh <DIN-IP>    # hela miljön, 25-35 min. Bekräfta mejlet från AWS Notifications.
 bash verify.sh             # verifierar alla delmoment
 bash last.sh               # 120 simulerade besökare, visar utskalning
@@ -68,6 +71,32 @@ bash teardown.sh           # river allt
 - **HTTP utan certifikat**, eftersom det inte finns någon domän. I drift: Route 53 och ACM-certifikat på load balancern, och HTTP omdirigeras till HTTPS.
 - **IAM-användarna skapas utan lösenord och nycklar.** Inloggning och MFA sätts upp av IT-drift när en person börjar.
 - WordPress driftsätts som det är. Tyngdpunkten ligger på infrastrukturen runt portalen.
+
+## AWS Free plan – behövs en uppgraderad kontoplan?
+
+**Vad som hände:** Första körningen av `deploy.sh` stoppade i datastacken med felet *"The specified backup retention period exceeds the maximum available to free tier customers"*. Kontot som miljön byggdes i ligger på AWS Free plan, och där tillåter RDS bara 1 dags automatisk backup. Mallen bad om 30.
+
+**Lösningen:** Värdet ändras utan att röra koden i git. Skripten läser [`parametrar/nordvik.env`](parametrar/nordvik.env) och därefter `parametrar/lokal.env` om den finns. Den filen finns bara i CloudShell och är undantagen i `.gitignore`:
+
+```bash
+echo RDS_BACKUP_DAGAR=1 > ../parametrar/lokal.env
+bash deploy.sh <DIN-IP>
+```
+
+`deploy.sh` tar själv bort en datastack som misslyckades första gången (`ROLLBACK_COMPLETE`) innan den försöker igen. `verify.sh` läser samma fil och förväntar sig då 1 dag.
+
+**Kravet på 30 dagars backup klaras ändå.** Kravet gäller backup *utanför servrarna*, och det är databasdumpen som servrarna lägger i S3 varje natt (`db/`, livscykel 30 dagar) som uppfyller det. RDS egna automatiska backuper är ett extra lager för snabb återställning till en viss tidpunkt. Med 1 dag går det bara att återställa till en tidpunkt det senaste dygnet. Äldre än så återställs från S3-dumpen.
+
+**Behövs en uppgraderad plan?**
+
+| | Behövs Paid plan? | Varför |
+|---|---|---|
+| Den här labbmiljön (kursen) | **Nej** | Med `lokal.env` byggs hela miljön och alla krav i uppgiften kan verifieras. Miljön rivs efteråt med `teardown.sh`. |
+| Nordvik i drift | **Ja** | En Free plan upphör efter 6 månader eller när krediterna är slut, och den begränsar tjänster som RDS. En produktionsportal kan inte ligga på ett konto som stängs av eller begränsas. Med Paid plan sätts RDS-backupen tillbaka till 30 dagar (ta bort `lokal.env`). |
+
+Att byta till Paid plan kostar inget i sig. Krediterna finns kvar och dras först, sedan debiteras vanliga priser. Kostnadsberäkningen (cirka 93 USD en vanlig månad, 113,94 USD vid fullt månadsskifte) bygger redan på vanliga priser för ett betalt konto, så budgeten på 120 USD gäller oförändrad.
+
+Om Free plan även hade stoppat RDS Multi-AZ hade samma fil använts (`DB_MULTI_AZ=false`). Då klarar databasen inte ett zonbortfall i labbmiljön, men gör det i drift på ett betalt konto.
 
 ## CI
 
