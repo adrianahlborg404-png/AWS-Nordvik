@@ -1,0 +1,33 @@
+<!-- wp:paragraph -->
+<p>Hyresgästportalen är byggd som slutuppgift i AWS-kursen inom utbildningen Moln- och virtualiseringsspecialist. Nordvik Fastigheter AB är ett fiktivt bolag. Hela miljön byggs från kod: <a href="https://github.com/adrianahlborg404-png/AWS-Nordvik">github.com/adrianahlborg404-png/AWS-Nordvik</a>.</p>
+<!-- /wp:paragraph -->
+
+<!-- wp:heading -->
+<h2 class="wp-block-heading">Så körs portalen</h2>
+<!-- /wp:heading -->
+
+<!-- wp:list -->
+<ul class="wp-block-list"><!-- wp:list-item -->
+<li><strong>Två datacenter i Stockholm.</strong> En Application Load Balancer fördelar besökarna på webbservrar i två Availability Zones. Faller en server eller en hel zon bort tar de andra över.</li>
+<!-- /wp:list-item -->
+
+<!-- wp:list-item -->
+<li><strong>Växer vid månadsskiftet.</strong> Auto Scaling startar fler servrar när belastningen ökar, och ser till att minst fyra servrar är igång den 25:e–2:a när alla betalar hyran.</li>
+<!-- /wp:list-item -->
+
+<!-- wp:list-item -->
+<li><strong>Databasen syns aldrig på internet.</strong> RDS MariaDB med en standby i den andra zonen, i ett eget nät utan väg ut.</li>
+<!-- /wp:list-item -->
+
+<!-- wp:list-item -->
+<li><strong>Backup varje natt.</strong> Databas och uppladdade filer kopieras till S3 och sparas i 30 dagar. Servrarna kan skriva backuper men aldrig radera dem.</li>
+<!-- /wp:list-item -->
+
+<!-- wp:list-item -->
+<li><strong>Övervakad dygnet runt.</strong> CloudWatch larmar driftteamet vid hög CPU, minne eller disk, och en canary kontrollerar sajten utifrån var femte minut.</li>
+<!-- /wp:list-item -->
+
+<!-- wp:list-item -->
+<li><strong>All data i Sverige.</strong> Allt ligger i AWS region Stockholm (eu-north-1).</li>
+<!-- /wp:list-item --></ul>
+<!-- /wp:list -->

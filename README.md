@@ -41,6 +41,8 @@ budget                                               (us-east-1, AWS Budgets är
 | [`overvakning.yaml`](cloudformation/overvakning.yaml) | CloudWatch-agent via SSM, loggrupper, metric filters, 9 larm, SNS till e-post, dashboard, Logs Insights-frågor och Lambda-canary |
 | [`budget.yaml`](cloudformation/budget.yaml) | Månadsbudget 120 USD med e-postlarm. Ligger i `us-east-1` eftersom CloudFormation-typen för AWS Budgets inte finns i Stockholm. Den innehåller ingen kunddata. |
 
+Portalens innehåll (sidor och nyheter) ligger som filer i [`wordpress/`](wordpress) och läggs in med WP-CLI av [`innehall.sh`](scripts/innehall.sh), också det via SSM.
+
 Alla värden som skiljer en miljö från en annan finns i [`parametrar/nordvik.env`](parametrar/nordvik.env).
 
 ## Köra
@@ -55,6 +57,7 @@ cd AWS-Nordvik/scripts
 echo RDS_BACKUP_DAGAR=1 > ../parametrar/lokal.env
 
 bash deploy.sh <DIN-IP>    # hela miljön, 25-35 min. Bekräfta mejlet från AWS Notifications.
+bash innehall.sh           # portalens sidor och nyheter, från wordpress/ i repot
 bash verify.sh             # verifierar alla delmoment
 bash last.sh               # 120 simulerade besökare, visar utskalning
 bash fel.sh                # en server kraschar medan portalen anropas

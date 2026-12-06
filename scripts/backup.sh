@@ -4,7 +4,7 @@
 # Visar backupkedjan fran borjan till slut:
 #   1. Kor backupen pa en server nu (databasdump + uppladdade filer)
 #   2. Visar vad som finns i S3 och vilka livscykelregler som galler
-#   3. Aterlasningstest: servern hamtar dagens dump och kontrollerar den
+#   3. Aterlasning: dagens dump lases in i en tillfallig databas och jamfors
 #   4. Servern forsoker radera backupen, och nekas
 #   5. RDS egna backuper: senaste tidpunkt att aterstalla till
 #
