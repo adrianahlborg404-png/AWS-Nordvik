@@ -107,14 +107,15 @@ resultat "  lasa backup i S3"                          allowed      "$(sim "$WEB
 resultat "  radera backup i S3"                        explicitDeny "$(sim "$WEB_ROLE" s3:DeleteObject "$OBJ")"
 resultat "  lasa databasens hemlighet"                 allowed      "$(sim "$WEB_ROLE" secretsmanager:GetSecretValue "$SECRET")"
 resultat "  stanga av en server"                       implicitDeny "$(sim "$WEB_ROLE" ec2:TerminateInstances "*")"
+SE=$(region eu-north-1)   # rollerna nekas allt utanfor Stockholm, sa simulatorn far veta regionen
 echo "    Konsultrollen $PREFIX-konsult-read"
-resultat "  lasa instanser"                            allowed      "$(sim "$KONSULT_ROLE" ec2:DescribeInstances "*")"
-resultat "  lasa larm"                                 allowed      "$(sim "$KONSULT_ROLE" cloudwatch:DescribeAlarms "*")"
-resultat "  lasa loggar"                               allowed      "$(sim "$KONSULT_ROLE" logs:FilterLogEvents "*")"
-resultat "  stanga av en server"                       implicitDeny "$(sim "$KONSULT_ROLE" ec2:TerminateInstances "*")"
-resultat "  lasa backup (persondata)"                  explicitDeny "$(sim "$KONSULT_ROLE" s3:GetObject "$OBJ")"
-resultat "  lasa databasens hemlighet"                 explicitDeny "$(sim "$KONSULT_ROLE" secretsmanager:GetSecretValue "$SECRET")"
-resultat "  logga in pa en server (SSM)"               explicitDeny "$(sim "$KONSULT_ROLE" ssm:StartSession "*")"
+resultat "  lasa instanser"                            allowed      "$(sim "$KONSULT_ROLE" ec2:DescribeInstances "*" "$SE")"
+resultat "  lasa larm"                                 allowed      "$(sim "$KONSULT_ROLE" cloudwatch:DescribeAlarms "*" "$SE")"
+resultat "  lasa loggar"                               allowed      "$(sim "$KONSULT_ROLE" logs:FilterLogEvents "*" "$SE")"
+resultat "  stanga av en server"                       implicitDeny "$(sim "$KONSULT_ROLE" ec2:TerminateInstances "*" "$SE")"
+resultat "  lasa backup (persondata)"                  explicitDeny "$(sim "$KONSULT_ROLE" s3:GetObject "$OBJ" "$SE")"
+resultat "  lasa databasens hemlighet"                 explicitDeny "$(sim "$KONSULT_ROLE" secretsmanager:GetSecretValue "$SECRET" "$SE")"
+resultat "  logga in pa en server (SSM)"               explicitDeny "$(sim "$KONSULT_ROLE" ssm:StartSession "*" "$SE")"
 echo "    Driftrollen $PREFIX-drift-admin"
 resultat "  starta server i Sverige"                   allowed      "$(sim "$DRIFT_ROLE" ec2:RunInstances "*" "$(region eu-north-1)")"
 resultat "  starta server i Irland (data utanfor Sverige)" explicitDeny "$(sim "$DRIFT_ROLE" ec2:RunInstances "*" "$(region eu-west-1)")"
@@ -152,7 +153,7 @@ PUBLIK=$(aws ec2 describe-instances --instance-ids "$ETT" --query 'Reservations[
 resultat "HTTP direkt till en webbserver (forbi ALB)"    BLOCKERAT "$(tcp "$PUBLIK" 80)"
 resultat "SSH till en webbserver"                        BLOCKERAT "$(tcp "$PUBLIK" 22)"
 INST() { aws ec2 describe-instances --instance-ids "${SERVRAR[@]}" --query "Reservations[].Instances[].$1" --output text | tr '\t' '\n' | sort -u | xargs; }
-resultat "Servrarna: key pair (SSH-nyckel)"              None "$(INST KeyName)"
+resultat "Servrarna: key pair (SSH-nyckel)"              None "$(k=$(INST KeyName); echo "${k:-None}")"
 resultat "Servrarna: IMDSv2 kravs"                       required "$(INST MetadataOptions.HttpTokens)"
 resultat "Servrarna: krypterad disk"                     True "$(aws ec2 describe-volumes --filters "Name=attachment.instance-id,Values=$ETT" \
   --query 'Volumes[0].Encrypted' --output text)"
@@ -177,7 +178,7 @@ for id in "${SERVRAR[@]}"; do
 done
 resultat "Backup-bucket: versionering"                   Enabled "$(aws s3api get-bucket-versioning --bucket "$BUCKET" --query Status --output text)"
 resultat "Backup-bucket: livscykel 30 dagar (db/ filer/)" "$S3_BACKUP_DAGAR/$S3_BACKUP_DAGAR" "$(aws s3api get-bucket-lifecycle-configuration --bucket "$BUCKET" \
-  --query "[Rules[?Prefix=='db/'].Expiration.Days | [0], Rules[?Prefix=='filer/'].NoncurrentVersionExpiration.NoncurrentDays | [0]]" --output text | tr '\t' '/')"
+  --query "[Rules[?ID=='databasdumpar-30-dagar'].Expiration.Days | [0], Rules[?ID=='filer-gamla-versioner-30-dagar'].NoncurrentVersionExpiration.NoncurrentDays | [0]]" --output text | tr '\t' '/')"
 echo "    Kor backup pa $ETT (databas och filer)..."
 pa_server "$ETT" "/usr/local/bin/nordvik-backup --tvinga 2>&1 | tail -2" | sed 's/^/      /'
 resultat "Dagens databasdump i S3 (${IDAG#db/})"         JA "$(jn aws s3api head-object --bucket "$BUCKET" --key "$IDAG")"
