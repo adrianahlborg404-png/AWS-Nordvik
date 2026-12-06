@@ -1,0 +1,50 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  Nordvik Fastigheter AB, hyresgastportal. Stack: <prefix>-budget i
+  us-east-1. Manadsbudget for driften med e-postlarm.
+
+# =============================================================
+# Varfor en egen stack i us-east-1: AWS Budgets ar en global tjanst
+# och dess CloudFormation-typ finns inte i eu-north-1. Budgeten
+# innehaller ingen kunddata, bara en kostnadsgrans och en e-postadress,
+# sa kravet "all data i Sverige" paverkas inte. Allt annat ligger i
+# eu-north-1.
+#
+# Larm (e-post till driftmejlet):
+#   - 80 % av budgeten forbrukad      -> dags att titta pa kostnaderna
+#   - prognosen for manaden > 100 %   -> varning innan det har hant
+#   - 100 % forbrukad                 -> budgeten ar overskriden
+# Kontot anvands bara for portalen, sa budgeten galler hela kontot.
+# =============================================================
+
+Parameters:
+  Prefix:
+    Type: String
+    Default: nordvik
+    AllowedPattern: "[a-z][a-z0-9-]*"
+  AlarmEmail:
+    Type: String
+    AllowedPattern: "[^@\\s]+@[^@\\s]+\\.[^@\\s]+"
+  BudgetUsd:
+    Type: Number
+    Default: 120
+
+Resources:
+  MonthlyBudget:
+    Type: AWS::Budgets::Budget
+    Properties:
+      Budget:
+        BudgetName: !Sub "${Prefix}-manadsbudget"
+        BudgetType: COST
+        TimeUnit: MONTHLY
+        BudgetLimit: { Amount: !Ref BudgetUsd, Unit: USD }
+      NotificationsWithSubscribers:
+        - Notification: { NotificationType: ACTUAL, ComparisonOperator: GREATER_THAN, Threshold: 80, ThresholdType: PERCENTAGE }
+          Subscribers: [{ SubscriptionType: EMAIL, Address: !Ref AlarmEmail }]
+        - Notification: { NotificationType: FORECASTED, ComparisonOperator: GREATER_THAN, Threshold: 100, ThresholdType: PERCENTAGE }
+          Subscribers: [{ SubscriptionType: EMAIL, Address: !Ref AlarmEmail }]
+        - Notification: { NotificationType: ACTUAL, ComparisonOperator: GREATER_THAN, Threshold: 100, ThresholdType: PERCENTAGE }
+          Subscribers: [{ SubscriptionType: EMAIL, Address: !Ref AlarmEmail }]
+
+Outputs:
+  BudgetName: { Value: !Ref MonthlyBudget }

@@ -2,7 +2,7 @@
 # =============================================================
 # teardown.sh - Nordvik Fastigheter AB, hyresgastportal
 # River hela miljon i omvand ordning:
-#   overvakning -> webb -> iam -> data -> natverk
+#   overvakning -> webb -> iam -> data -> natverk, sist budgeten i us-east-1
 # Backup-bucketen ar versionerad: alla versioner och borttagnings-
 # markeringar tas bort forst, annars gar bucketen inte att radera.
 #
@@ -41,6 +41,14 @@ for lager in overvakning webb iam data natverk; do
     echo "    FEL: aws cloudformation describe-stack-events --stack-name $STACK"; exit 1
   fi
 done
+
+echo "==> $PREFIX-budget (us-east-1)"
+if aws cloudformation describe-stacks --region us-east-1 --stack-name "$PREFIX-budget" >/dev/null 2>&1; then
+  aws cloudformation delete-stack --region us-east-1 --stack-name "$PREFIX-budget"
+  aws cloudformation wait stack-delete-complete --region us-east-1 --stack-name "$PREFIX-budget" && echo "    borttagen"
+else
+  echo "    finns inte"
+fi
 
 echo ""
 echo "==> Kvar i kontot med prefixet $PREFIX:"

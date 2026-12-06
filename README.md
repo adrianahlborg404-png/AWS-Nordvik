@@ -20,15 +20,16 @@ Nordvik Fastigheter AB förvaltar bostäder och lokaler och ska driftsätta en h
 | Databasen aldrig nåbar från internet | Datasubnät utan route ut, NACL per lager, `PubliclyAccessible: false`, `db-sg` bara från `web-sg` |
 | Admin bara från kontorsnätet 198.51.100.0/24 | `/wp-admin` spärras i load balancern för alla andra. Ingen SSH, servrarna nås via SSM. Bytet till kontorsnätet görs med [`andring.sh`](scripts/andring.sh) |
 | Larm vid CPU > 70 % i 5 min, minne > 80 %, disk > 80 % | CloudWatch-agent, 9 larm till driftmejlet, dashboard och canary |
-| Högst 120 USD/mån, budget med larm | AWS Budget i koden (80 %, prognos 100 % och 100 %), kostnadsberäkning nedan |
+| Högst 120 USD/mån, budget med larm | AWS Budget i koden (80 %, prognos 100 % och 100 %) och en kostnadsberäkning |
 | All data i Sverige | Allt i `eu-north-1`. Rollerna nekas andra regioner |
 
 ## Arkitektur
 
-Fem stackar som bygger på varandra via exports:
+Fem stackar i Stockholm som bygger på varandra via exports, plus budgeten:
 
 ```
-natverk -> data -> iam -> webb -> overvakning
+natverk -> data -> iam -> webb -> overvakning        (eu-north-1)
+budget                                               (us-east-1, AWS Budgets är globalt)
 ```
 
 | Stack | Innehåll |
@@ -37,7 +38,8 @@ natverk -> data -> iam -> webb -> overvakning
 | [`data.yaml`](cloudformation/data.yaml) | RDS MariaDB Multi-AZ, EFS, Secrets Manager (DB-lösenord och WordPress-nycklar), S3-backup med versionering, livscykel och bucket policy |
 | [`iam.yaml`](cloudformation/iam.yaml) | Serverroll, driftroll, konsultroll, grupper, användare (utan inloggningsuppgifter) och regionspärr |
 | [`webb.yaml`](cloudformation/webb.yaml) | Launch template (WordPress via user data), ALB med admin-spärr, Auto Scaling 2–6 med target tracking och schemalagd skalning |
-| [`overvakning.yaml`](cloudformation/overvakning.yaml) | CloudWatch-agent via SSM, loggrupper, metric filters, 9 larm, SNS till e-post, dashboard, Logs Insights-frågor, Lambda-canary och budget |
+| [`overvakning.yaml`](cloudformation/overvakning.yaml) | CloudWatch-agent via SSM, loggrupper, metric filters, 9 larm, SNS till e-post, dashboard, Logs Insights-frågor och Lambda-canary |
+| [`budget.yaml`](cloudformation/budget.yaml) | Månadsbudget 120 USD med e-postlarm. Ligger i `us-east-1` eftersom CloudFormation-typen för AWS Budgets inte finns i Stockholm. Den innehåller ingen kunddata. |
 
 Alla värden som skiljer en miljö från en annan finns i [`parametrar/nordvik.env`](parametrar/nordvik.env).
 

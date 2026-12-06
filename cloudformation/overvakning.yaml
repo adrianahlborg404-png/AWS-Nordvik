@@ -2,14 +2,15 @@ AWSTemplateFormatVersion: "2010-09-09"
 Description: >-
   Nordvik Fastigheter AB, hyresgastportal. Stack: <prefix>-overvakning.
   CloudWatch-agenten pa alla webbservrar (minne, disk, loggar) via SSM,
-  central loggning med sparade fragor, larm till driftmejlet, dashboard,
-  serverless canary och en manadsbudget med larm.
+  central loggning med sparade fragor, larm till driftmejlet, dashboard
+  och serverless canary. Budgeten ligger i budget.yaml (us-east-1).
 
 # =============================================================
 # Lager 5 av 5: natverk -> data -> iam -> webb -> overvakning
 #
 # Nordviks krav: larm till driftmejlet vid CPU over 70 % i 5 minuter,
-# minne over 80 % eller disk over 80 %, och en budget med larm (120 USD).
+# minne over 80 % eller disk over 80 %. Budgeten (120 USD) ligger i en
+# egen stack i us-east-1, se budget.yaml.
 #
 # Hur agenten hamnar pa servrarna: en SSM State Manager-association
 # riktar sig mot taggen aws:autoscaling:groupName. Den kor pa alla
@@ -22,7 +23,7 @@ Description: >-
 #   Disk     CWAgent disk_used_percent  (EC2 mater inte disk sjalv)
 #   Loggar   Apache, PHP-FPM, cloud-init, backup och databasens fellogg
 #   Utifran  Lambda-canary: svarar portalen och hur snabbt
-#   Plus     load balancern (5xx, friska servrar, svarstid), RDS och kostnad
+#   Plus     load balancern (5xx, friska servrar, svarstid) och RDS
 # =============================================================
 
 Parameters:
@@ -49,10 +50,6 @@ Parameters:
   DiskLimit:
     Type: Number
     Default: 80
-  BudgetUsd:
-    Type: Number
-    Default: 120
-    Description: Hogsta driftkostnad per manad
 
 Resources:
   # ---------------------------------------------------------
@@ -548,29 +545,7 @@ Resources:
           Tg:  !ImportValue { "Fn::Sub": "${Prefix}-tg-full-name" }
           Db:  !ImportValue { "Fn::Sub": "${Prefix}-db-instance-id" }
 
-  # ---------------------------------------------------------
-  # Budget: hogst 120 USD i manaden. Mejl nar 80 % ar forbrukat, nar
-  # prognosen for manaden passerar 100 % och nar 100 % ar forbrukat.
-  # Kontot anvands bara for portalen, sa budgeten galler hela kontot.
-  # ---------------------------------------------------------
-  MonthlyBudget:
-    Type: AWS::Budgets::Budget
-    Properties:
-      Budget:
-        BudgetName: !Sub "${Prefix}-manadsbudget"
-        BudgetType: COST
-        TimeUnit: MONTHLY
-        BudgetLimit: { Amount: !Ref BudgetUsd, Unit: USD }
-      NotificationsWithSubscribers:
-        - Notification: { NotificationType: ACTUAL, ComparisonOperator: GREATER_THAN, Threshold: 80, ThresholdType: PERCENTAGE }
-          Subscribers: [{ SubscriptionType: EMAIL, Address: !Ref AlarmEmail }]
-        - Notification: { NotificationType: FORECASTED, ComparisonOperator: GREATER_THAN, Threshold: 100, ThresholdType: PERCENTAGE }
-          Subscribers: [{ SubscriptionType: EMAIL, Address: !Ref AlarmEmail }]
-        - Notification: { NotificationType: ACTUAL, ComparisonOperator: GREATER_THAN, Threshold: 100, ThresholdType: PERCENTAGE }
-          Subscribers: [{ SubscriptionType: EMAIL, Address: !Ref AlarmEmail }]
-
 Outputs:
-  BudgetName: { Value: !Ref MonthlyBudget }
   DashboardUrl:
     Value: !Sub "https://${AWS::Region}.console.aws.amazon.com/cloudwatch/home?region=${AWS::Region}#dashboards/dashboard/${Prefix}-drift"
   AlarmTopicArn: { Value: !Ref AlarmTopic }

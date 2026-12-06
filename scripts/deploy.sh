@@ -6,7 +6,8 @@
 #   2. <prefix>-data         RDS Multi-AZ, EFS, Secrets Manager, S3-backup
 #   3. <prefix>-iam          roller och grupper: IT-drift, konsult, servrar
 #   4. <prefix>-webb         ALB, Auto Scaling, launch template, skalning
-#   5. <prefix>-overvakning  CloudWatch-agent, loggar, larm, dashboard, canary, budget
+#   5. <prefix>-overvakning  CloudWatch-agent, loggar, larm, dashboard, canary
+#   6. <prefix>-budget       manadsbudget med larm (us-east-1, AWS Budgets ar globalt)
 #
 #   bash deploy.sh <DIN-IP>          # under arbetet: din IP far administrera
 #   bash deploy.sh kontor            # driftsattning: Nordviks kontorsnat
@@ -36,10 +37,10 @@ stada() {  # en stack som misslyckades forsta gangen (ROLLBACK_COMPLETE) tas bor
     aws cloudformation wait stack-delete-complete --stack-name "$1"
   fi
 }
-stack() {  # lager parametrar...
+stack() {  # lager parametrar...   (REGION=us-east-1 stack ... for budgeten)
   local lager="$1"; shift
   stada "$PREFIX-$lager"
-  aws cloudformation deploy "${ROLLBACK[@]}" \
+  aws cloudformation deploy "${ROLLBACK[@]}" --region "${REGION:-$AWS_DEFAULT_REGION}" \
     --stack-name "$PREFIX-$lager" \
     --template-file "$MALLAR/$lager.yaml" \
     --parameter-overrides "Prefix=$PREFIX" "$@" \
@@ -50,13 +51,13 @@ stack() {  # lager parametrar...
 ut() { aws cloudformation describe-stacks --stack-name "$PREFIX-$1" \
   --query "Stacks[0].Outputs[?OutputKey=='$2'].OutputValue" --output text; }
 
-echo "==> 1/7 Validerar mallarna"
-for lager in natverk data iam webb overvakning; do
+echo "==> 1/8 Validerar mallarna"
+for lager in natverk data iam webb overvakning budget; do
   aws cloudformation validate-template --template-body "file://$MALLAR/$lager.yaml" >/dev/null
   echo "    $lager.yaml OK"
 done
 
-echo "==> 2/7 Admin-natet (far na /wp-admin och ta IT-driftens roll)"
+echo "==> 2/8 Admin-natet (far na /wp-admin och ta IT-driftens roll)"
 NUVARANDE=$(aws cloudformation describe-stacks --stack-name "$PREFIX-webb" \
   --query "Stacks[0].Parameters[?ParameterKey=='AdminCidr'].ParameterValue" --output text 2>/dev/null || true)
 case "${1:-}" in
@@ -69,10 +70,10 @@ esac
 [[ "$ADMIN_CIDR" =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}/[0-9]{1,2}$ ]] || { echo "    Ogiltigt: $ADMIN_CIDR"; exit 1; }
 echo "    $ADMIN_CIDR ($KALLA)"
 
-echo "==> 3/7 Natverk: $PREFIX-natverk"
+echo "==> 3/8 Natverk: $PREFIX-natverk"
 stack natverk "VpcCidr=$VPC_CIDR" "FlowLogDays=14"
 
-echo "==> 4/7 Data: $PREFIX-data (forsta gangen 15-25 min, RDS Multi-AZ)"
+echo "==> 4/8 Data: $PREFIX-data (forsta gangen 15-25 min, RDS Multi-AZ)"
 if ! stack data "BackupBucketName=$BACKUP_BUCKET" "DbInstanceClass=$DB_KLASS" "DbStorageGb=$DB_LAGRING_GB" \
      "DbMultiAz=$DB_MULTI_AZ" "RdsBackupDays=$RDS_BACKUP_DAGAR" "S3BackupDays=$S3_BACKUP_DAGAR" \
      "DeletionProtection=$SKYDDA_DB"; then
@@ -84,16 +85,19 @@ if ! stack data "BackupBucketName=$BACKUP_BUCKET" "DbInstanceClass=$DB_KLASS" "D
   exit 1
 fi
 
-echo "==> 5/7 IAM: $PREFIX-iam (roller for servrar, IT-drift och konsult)"
+echo "==> 5/8 IAM: $PREFIX-iam (roller for servrar, IT-drift och konsult)"
 stack iam "AdminCidr=$ADMIN_CIDR"
 
-echo "==> 6/7 Webb: $PREFIX-webb (ALB + Auto Scaling, vantar tills alla servrar signalerat, 5-10 min)"
+echo "==> 6/8 Webb: $PREFIX-webb (ALB + Auto Scaling, vantar tills alla servrar signalerat, 5-10 min)"
 stack webb "AdminCidr=$ADMIN_CIDR" "InstanceType=$INSTANSTYP" "AsgMin=$ASG_MIN" "AsgMax=$ASG_MAX" \
   "CpuTarget=$CPU_MAL" "MonthEndMin=$MANADSSKIFTE_MIN"
 
-echo "==> 7/7 Overvakning: $PREFIX-overvakning (vantar tills agenten kor pa alla servrar)"
+echo "==> 7/8 Overvakning: $PREFIX-overvakning (vantar tills agenten kor pa alla servrar)"
 stack overvakning "AlarmEmail=$LARM_EPOST" "LogDays=$LOGG_DAGAR" "CpuLimit=$CPU_GRANS" \
-  "MemLimit=$MINNE_GRANS" "DiskLimit=$DISK_GRANS" "BudgetUsd=$BUDGET_USD"
+  "MemLimit=$MINNE_GRANS" "DiskLimit=$DISK_GRANS"
+
+echo "==> 8/8 Budget: $PREFIX-budget i us-east-1 ($BUDGET_USD USD/man, AWS Budgets ar en global tjanst)"
+REGION=us-east-1 stack budget "AlarmEmail=$LARM_EPOST" "BudgetUsd=$BUDGET_USD"
 
 TG=$(ut webb TargetGroupArn)
 FRISKA=0

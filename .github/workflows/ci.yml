@@ -55,8 +55,12 @@ jobs:
         # Fel faller bygget, varningar visas i loggen men stoppar inte.
         run: |
           set +e
-          cfn-lint --regions eu-north-1 -- cloudformation/*.yaml
+          # Allt i Stockholm utom budgeten: AWS Budgets ar globalt och dess
+          # CloudFormation-typ finns bara i bl.a. us-east-1
+          cfn-lint --regions eu-north-1 -- $(ls cloudformation/*.yaml | grep -v budget.yaml)
           rc=$?
+          cfn-lint --regions us-east-1 -- cloudformation/budget.yaml
+          rc=$((rc | $?))
           echo "cfn-lint slutkod: $rc"
           if [ $((rc & 2)) -ne 0 ]; then echo "Fel i mallarna"; exit 1; fi
           echo "Inga fel i mallarna"
