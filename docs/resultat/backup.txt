@@ -1,0 +1,32 @@
+scripts $ bash backup.sh
+    (lokala avvikelser fran parametrar/lokal.env: 1 st)
+Nordvik - backup och aterlasning, 2026-12-06 14:57, server i-0cbee6ae71ba08922
+
+==> 1/5 Backup nu (samma skript som timern kor kl 02 varje natt)
+    2026-12-06T13:57:31Z Backup klar: databas s3://nordvik-backup-adrianahlborg-01/db/wordpress-20261206.sql.gz (148K)
+    2026-12-06T13:57:31Z Backup klar: filer s3://nordvik-backup-adrianahlborg-01/filer/uploads (304K)
+
+==> 2/5 Innehall i s3://nordvik-backup-adrianahlborg-01
+    2026-12-06 14:57:31     150368 wordpress-20261206.sql.gz
+    filer/: 6 filer, 0.3 MB
+    Versioner av alla objekt (inklusive tidigare): 10
+    Livscykelregler:
+      databasdumpar-30-dagar           db/     nuvarande raderas efter: 30    gamla versioner efter: 1 dagar
+      filer-gamla-versioner-30-dagar   filer/  nuvarande raderas efter: None  gamla versioner efter: 30 dagar
+
+==> 3/5 Aterlasning: dagens dump lases in i en tillfallig databas och jamfors med portalens
+    Dumpen hamtad fran S3 och hel (gzip OK)
+                                       portalen   aterlast
+    Tabeller                           12         12
+    Inlagg och sidor (wp_posts)        7          7
+    Anvandare (wp_users)               1          1
+    Testdatabasen aterlasningstest borttagen igen
+    Filer: 6 pa EFS, 6 i S3-backupen
+
+==> 4/5 Servern forsoker radera backupen
+    AccessDenied) when calling the DeleteObject operation: User: arn:aws:sts::<kontonummer>:assumed-role/nordvik-web-role/i-0cbee6ae71ba08922 is not authorized to perform: s3:DeleteObject on resource: "arn:aws:s3:::nordvik-backup-adrianahlborg-01/db/wordpress-20261206.sql.gz" with an explicit deny in a resource-based policy
+
+    Finns kvar: JA
+
+==> 5/5 RDS automatiska backuper
+    Sparas 1 dagar, kan aterstallas till vilken sekund som helst fram till 2026-12-06T13:55:00+00:00
