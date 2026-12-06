@@ -149,7 +149,7 @@ Resources:
     Properties:
       Encrypted: true
       PerformanceMode: generalPurpose
-      ThroughputMode: elastic
+      ThroughputMode: bursting           # ingen avgift per last GB; 20 GB ger baslinje + burst som racker
       LifecyclePolicies:
         - TransitionToIA: AFTER_30_DAYS
         - TransitionToPrimaryStorageClass: AFTER_1_ACCESS
