@@ -45,17 +45,30 @@ echo "    Versioner av alla objekt (inklusive tidigare): $(aws s3api list-object
   --query 'length(Versions)' --output text)"
 echo "    Livscykelregler:"
 aws s3api get-bucket-lifecycle-configuration --bucket "$BUCKET" \
-  --query 'Rules[].[ID,Prefix,Expiration.Days,NoncurrentVersionExpiration.NoncurrentDays]' --output text \
+  --query 'Rules[].[ID,Filter.Prefix || Prefix,Expiration.Days,NoncurrentVersionExpiration.NoncurrentDays]' --output text \
   | awk '{printf "      %-32s %-7s nuvarande raderas efter: %-5s gamla versioner efter: %s dagar\n", $1, $2, $3, $4}'
 
 echo ""
-echo "==> 3/5 Aterlasning: servern hamtar dagens dump och kontrollerar den"
-pa_server "source /etc/nordvik.conf; aws s3 cp s3://\$BACKUP_BUCKET/$DUMP /tmp/test.sql.gz --only-show-errors \
-  && gunzip -t /tmp/test.sql.gz && echo \"Dumpen ar hel (gzip OK), \$(zcat /tmp/test.sql.gz | grep -c '^CREATE TABLE') tabeller\"; rm -f /tmp/test.sql.gz" | sed 's/^/    /'
+echo "==> 3/5 Aterlasning: dagens dump lases in i en tillfallig databas och jamfors med portalens"
+# Riktig aterlasning, inte bara en kontroll av filen. Testdatabasen tas bort efterat.
+pa_server "set -e; source /etc/nordvik.conf; M=/usr/local/bin/nordvik-mysql; T=aterlasningstest
+aws s3 cp s3://\$BACKUP_BUCKET/$DUMP /tmp/test.sql.gz --only-show-errors
+gunzip -t /tmp/test.sql.gz && echo \"Dumpen hamtad fran S3 och hel (gzip OK)\"
+\$M mysql -e \"DROP DATABASE IF EXISTS \$T; CREATE DATABASE \$T\"
+zcat /tmp/test.sql.gz | \$M mysql \$T
+rakna() { \$M mysql -N -e \"\$1\"; }
+printf '%-34s %-10s %s\\n' '' portalen aterlast
+printf '%-34s %-10s %s\\n' 'Tabeller' \"\$(rakna \"SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='wordpress'\")\" \"\$(rakna \"SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='\$T'\")\"
+printf '%-34s %-10s %s\\n' 'Inlagg och sidor (wp_posts)' \"\$(rakna 'SELECT COUNT(*) FROM wordpress.wp_posts')\" \"\$(rakna \"SELECT COUNT(*) FROM \$T.wp_posts\")\"
+printf '%-34s %-10s %s\\n' 'Anvandare (wp_users)' \"\$(rakna 'SELECT COUNT(*) FROM wordpress.wp_users')\" \"\$(rakna \"SELECT COUNT(*) FROM \$T.wp_users\")\"
+\$M mysql -e \"DROP DATABASE \$T\"; rm -f /tmp/test.sql.gz
+echo \"Testdatabasen \$T borttagen igen\"
+echo \"Filer: \$(find /var/www/html/wp-content/uploads -type f | wc -l) pa EFS, \$(aws s3 ls s3://\$BACKUP_BUCKET/filer/uploads/ --recursive | wc -l) i S3-backupen\"" | sed 's/^/    /'
 
 echo ""
 echo "==> 4/5 Servern forsoker radera backupen"
-pa_server "source /etc/nordvik.conf; aws s3 rm s3://\$BACKUP_BUCKET/$DUMP 2>&1 | grep -o 'AccessDenied.*' | head -1" | sed 's/^/    /'
+pa_server "source /etc/nordvik.conf; aws s3 rm s3://\$BACKUP_BUCKET/$DUMP 2>&1 | grep -o 'AccessDenied.*' | head -1" \
+  | sed -E 's/[0-9]{12}/<kontonummer>/g; s/^/    /'
 echo "    Finns kvar: $(aws s3api head-object --bucket "$BUCKET" --key "$DUMP" >/dev/null 2>&1 && echo JA || echo NEJ)"
 
 echo ""

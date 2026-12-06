@@ -110,6 +110,7 @@ Om Free plan även hade stoppat RDS Multi-AZ hade samma fil använts (`DB_MULTI_
 | `verify.sh`: livscykeln blev `None/None` | S3 lagrar prefixet i ett annat fält än testet läste | Reglerna slås upp på sina ID:n |
 | `zon.sh` slog ut zon a medan databasens primär låg i zon b, så failovern flyttade databasen *in i* zonen som skulle vara borta | Testet valde alltid zon a | Testet slår nu ut zonen där databasens primär ligger, vilket är det värsta fallet, och väntar tills RDS rapporterar den nya zonen. Det skriver också ut RDS egen händelselogg. |
 | `zon.sh` såg aldrig databasen byta zon | RDS-fältet `AvailabilityZone` uppdateras först lång tid efter en failover | Testet läser i stället vilken zon databasens endpoint pekar på via DNS och nätverkskortet. Endpointen pekar alltid på den aktiva primären. |
+| `backup.sh` visade livscykelns prefix som `None` och kontonumret i felmeddelandet | Samma prefixfält som ovan. AWS skriver ut kontonumret i `AccessDenied`. | Prefixet läses från `Filter.Prefix`, och kontonumret maskas i utskriften. Återläsningen gjordes samtidigt om från en gzip-kontroll till en riktig inläsning i en tillfällig databas. |
 
 ## CI
 
