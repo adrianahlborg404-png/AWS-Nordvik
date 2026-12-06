@@ -81,8 +81,10 @@ if ! stack data "BackupBucketName=$BACKUP_BUCKET" "DbInstanceClass=$DB_KLASS" "D
   echo "    Datastacken misslyckades. Orsak:"
   aws cloudformation describe-stack-events --stack-name "$PREFIX-data" \
     --query "StackEvents[?contains(ResourceStatus,'FAILED')].[LogicalResourceId,ResourceStatusReason]" --output text | head -5 | sed 's/^/      /'
-  echo "    Galler felet RDS och ett konto med AWS Free plan: satt DB_MULTI_AZ=false och"
-  echo "    RDS_BACKUP_DAGAR=1 i parametrar/nordvik.env (se dokumentationen) och kor igen."
+  echo "    Galler felet 'free tier customers' (konto pa AWS Free plan) - lagg avvikelsen"
+  echo "    i en lokal fil och kor igen (S3-dumparna ger fortfarande 30 dagars DB-backup):"
+  echo "      echo RDS_BACKUP_DAGAR=1 >> ../parametrar/lokal.env"
+  echo "    Stoppas sedan aven Multi-AZ: echo DB_MULTI_AZ=false >> ../parametrar/lokal.env"
   exit 1
 fi
 

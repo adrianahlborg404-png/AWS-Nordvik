@@ -1,2 +1,3 @@
 *.pem
 .env.lokal
+parametrar/lokal.env
