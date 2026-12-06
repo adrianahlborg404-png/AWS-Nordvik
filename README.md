@@ -98,6 +98,17 @@ Att byta till Paid plan kostar inget i sig. Krediterna finns kvar och dras förs
 
 Om Free plan även hade stoppat RDS Multi-AZ hade samma fil använts (`DB_MULTI_AZ=false`). Då klarar databasen inte ett zonbortfall i labbmiljön, men gör det i drift på ett betalt konto.
 
+## Fel under bygget och hur de löstes
+
+| Fel | Orsak | Lösning |
+|---|---|---|
+| `cfn-lint E3006`, sedan *"Unrecognized resource types: AWS::Budgets::Budget"* | CloudFormation-typen för AWS Budgets finns inte i Stockholm | Budgeten flyttades till en egen stack, [`budget.yaml`](cloudformation/budget.yaml), i `us-east-1`. Den innehåller ingen kunddata. |
+| RDS: *"backup retention period exceeds the maximum available to free tier customers"* | Kontot ligger på AWS Free plan | `parametrar/lokal.env` med `RDS_BACKUP_DAGAR=1`, se avsnittet om AWS Free plan ovan |
+| CloudShell kopplades ifrån mitt i bygget | Sessionen stängdes medan RDS byggdes | CloudFormation byggde vidare på AWS sida. `deploy.sh` väntar nu ut en stack som redan bygger, så skriptet kan köras om när som helst. |
+| `verify.sh`: konsultrollen fick `explicitDeny` på läsning | Testet skickade inte med regionen till IAM-simulatorn, så regionspärren slog till. Rollen var rätt, testet var fel. | Testet skickar `aws:RequestedRegion=eu-north-1`, som det redan gjorde för driftrollen |
+| `verify.sh`: key pair blev tomt i stället för `None` | AWS utelämnar fältet när servern saknar nyckel | Tomt räknas som ingen nyckel |
+| `verify.sh`: livscykeln blev `None/None` | S3 lagrar prefixet i ett annat fält än testet läste | Reglerna slås upp på sina ID:n |
+
 ## CI
 
 GitHub Actions kör `bash -n`, ShellCheck och cfn-lint på varje push.
