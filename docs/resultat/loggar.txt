@@ -1,0 +1,67 @@
+scripts $ bash loggar.sh
+    (lokala avvikelser fran parametrar/lokal.env: 1 st)
+Nordvik - 4 sparade loggfragor i Logs Insights
+
+==> nordvik/Anrop per server och statuskod (senaste 60 min)
+    @logStream=i-0701e1fb1fa2cdbbf  status=200  anrop=8763
+    @logStream=i-042007c9a667139ba  status=200  anrop=8621
+    @logStream=i-0977495a420bdb6c2  status=200  anrop=4134
+    @logStream=i-08fe8a62836760634  status=200  anrop=524
+    @logStream=i-04a6c2339f5fa074a  status=200  anrop=459
+    @logStream=i-0cbee6ae71ba08922  status=200  anrop=125
+    @logStream=i-0b32d0c544cf1c2a1  status=200  anrop=94
+    @logStream=i-0e8df417977037c53  status=200  anrop=61
+    @logStream=i-00bc74d962a4ee986  status=200  anrop=43
+    @logStream=i-042007c9a667139ba  status=304  anrop=26
+    @logStream=i-0701e1fb1fa2cdbbf  status=304  anrop=24
+    @logStream=i-0701e1fb1fa2cdbbf  status=302  anrop=12
+    @logStream=i-042007c9a667139ba  status=302  anrop=11
+    @logStream=i-04a6c2339f5fa074a  status=500  anrop=8
+    @logStream=i-0701e1fb1fa2cdbbf  status=500  anrop=7
+    @logStream=i-0977495a420bdb6c2  status=500  anrop=5
+    @logStream=i-042007c9a667139ba  status=500  anrop=3
+    @logStream=i-08fe8a62836760634  status=504  anrop=2
+    @logStream=i-0701e1fb1fa2cdbbf  status=404  anrop=1
+    @logStream=i-0701e1fb1fa2cdbbf  status=400  anrop=1
+    @logStream=i-04a6c2339f5fa074a  status=504  anrop=1
+    @logStream=i-042007c9a667139ba  status=400  anrop=1
+    @logStream=i-08fe8a62836760634  status=500  anrop=1
+
+==> nordvik/Backuper (senaste 60 min)
+    @timestamp=2026-12-06 13:57:36.825  @logStream=i-0cbee6ae71ba08922  @message=2026-12-06T13:57:31Z Backup klar: filer s3://nordvik-backup-adrianahlborg-01/filer/uploads (304K)
+    @timestamp=2026-12-06 13:57:32.115  @logStream=i-0cbee6ae71ba08922  @message=2026-12-06T13:57:31Z Backup klar: databas s3://nordvik-backup-adrianahlborg-01/db/wordpress-20261206.sql.gz (148K)
+    @timestamp=2026-12-06 13:53:35.825  @logStream=i-0cbee6ae71ba08922  @message=2026-12-06T13:53:30Z Backup klar: filer s3://nordvik-backup-adrianahlborg-01/filer/uploads (12K)
+    @timestamp=2026-12-06 13:53:31.073  @logStream=i-0cbee6ae71ba08922  @message=2026-12-06T13:53:30Z Backup klar: databas s3://nordvik-backup-adrianahlborg-01/db/wordpress-20261206.sql.gz (148K)
+    @timestamp=2026-12-06 13:07:30.765  @logStream=i-042007c9a667139ba  @message=2026-12-06T13:07:26Z Backup klar: filer s3://nordvik-backup-adrianahlborg-01/filer/uploads (12K)
+    @timestamp=2026-12-06 13:07:26.354  @logStream=i-042007c9a667139ba  @message=2026-12-06T13:07:25Z Backup klar: databas s3://nordvik-backup-adrianahlborg-01/db/wordpress-20261206.sql.gz (148K)
+    @timestamp=2026-12-06 13:03:07.765  @logStream=i-042007c9a667139ba  @message=2026-12-06T13:03:03Z Backup klar: filer s3://nordvik-backup-adrianahlborg-01/filer/uploads (12K)
+    @timestamp=2026-12-06 13:03:03.262  @logStream=i-042007c9a667139ba  @message=2026-12-06T13:03:02Z Backup klar: databas s3://nordvik-backup-adrianahlborg-01/db/wordpress-20261206.sql.gz (148K)
+
+==> nordvik/Fel i Apache och PHP (senaste 60 min)
+    @timestamp=2026-12-06 13:52:22.000  @logStream=nordvik-db  @message=2026-12-06 13:52:22 83 [Warning] IP address '10.20.12.219' could not be resolved: Name or service not known
+    @timestamp=2026-12-06 13:51:03.771  @logStream=i-08fe8a62836760634  @message=[Sun Dec 06 13:50:58.941037 2026] [proxy_fcgi:error] [pid 18043:tid 18091] (70007)The timeout specified has expired: [client 10.20.2.217:2590] AH01075: Error dispatching request to : (polling)
+    @timestamp=2026-12-06 13:50:59.093  @logStream=i-08fe8a62836760634  @message=[Sun Dec 06 13:50:58.452008 2026] [proxy_fcgi:error] [pid 18043:tid 18089] (70007)The timeout specified has expired: [client 10.20.1.108:58224] AH01075: Error dispatching request to : (polling)
+    @timestamp=2026-12-06 13:50:11.000  @logStream=nordvik-db  @message=2026-12-06 13:50:11 9 [Warning] IP address '10.20.11.36' could not be resolved: Name or service not known
+    @timestamp=2026-12-06 13:50:08.000  @logStream=nordvik-db  @message=2026-12-06 13:50:08 4 [Warning] IP address '10.20.11.226' could not be resolved: Name or service not known
+    @timestamp=2026-12-06 13:35:29.259  @logStream=i-04a6c2339f5fa074a  @message=[Sun Dec 06 13:35:24.147146 2026] [proxy_fcgi:error] [pid 16921:tid 17015] (70007)The timeout specified has expired: [client 10.20.1.108:9196] AH01075: Error dispatching request to : (polling)
+    @timestamp=2026-12-06 13:35:16.000  @logStream=nordvik-db  @message=2026-12-06 13:35:16 41 [Warning] IP address '10.20.11.228' could not be resolved: Name or service not known
+    @timestamp=2026-12-06 13:35:15.000  @logStream=nordvik-db  @message=2026-12-06 13:35:15 40 [Warning] IP address '10.20.11.226' could not be resolved: Name or service not known
+    @timestamp=2026-12-06 13:34:31.000  @logStream=nordvik-db  @message=2026-12-06 13:34:31 4 [Warning] IP address '10.20.11.36' could not be resolved: Name or service not known
+    @timestamp=2026-12-06 13:32:00.000  @logStream=nordvik-db  @message=2026-12-06 13:32:00 125 [Warning] IP address '10.20.11.36' could not be resolved: Name or service not known
+    @timestamp=2026-12-06 13:30:10.000  @logStream=nordvik-db  @message=2026-12-06 13:30:10 46 [Warning] IP address '10.20.12.133' could not be resolved: Name or service not known
+    @timestamp=2026-12-06 13:29:30.000  @logStream=nordvik-db  @message=2026-12-06 13:29:30 6 [Warning] IP address '10.20.12.58' could not be resolved: Name or service not known
+    @timestamp=2026-12-06 13:29:28.000  @logStream=nordvik-db  @message=2026-12-06 13:29:28 5 [Warning] IP address '10.20.12.253' could not be resolved: Name or service not known
+    @timestamp=2026-12-06 13:26:28.000  @logStream=nordvik-db  @message=2026-12-06 13:26:28 21255 [Warning] IP address '10.20.11.230' could not be resolved: Name or service not known
+    @timestamp=2026-12-06 13:15:31.000  @logStream=nordvik-db  @message=2026-12-06 13:15:31 8926 [Warning] IP address '10.20.12.253' could not be resolved: Name or service not known
+
+==> nordvik/Mest efterfragade sidor (senaste 60 min)
+    sokvag=/?s=felanmalan  anrop=4076
+    sokvag=/?s=hyra  anrop=4067
+    sokvag=/?p=1  anrop=4052
+    sokvag=/?page_id=2  anrop=4036
+    sokvag=/  anrop=3992
+    sokvag=/?zon=test  anrop=519
+    sokvag=/server.txt  anrop=124
+    sokvag=/wp-admin/admin-ajax.php  anrop=34
+    sokvag=/wp-admin/install.php  anrop=8
+    sokvag=/wp-includes/js/clipboard.min.js?ver=2.0.11  anrop=4
