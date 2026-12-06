@@ -5,7 +5,25 @@
 Slutuppgift (uppgift 8, v49) i kursen Amazon Web Services, Moln- och virtualiseringsspecialist, Campus Mölndal.
 **Adrian Ahlborg**
 
-Nordvik Fastigheter AB förvaltar bostäder och lokaler och ska driftsätta en hyresgästportal (WordPress) på AWS. Den här lösningen provisionerar hela miljön som kod med CloudFormation. Portalen ska vara skalbar, robust och säker, och övervakas centralt. All data ligger i Sverige (`eu-north-1`).
+Nordvik Fastigheter AB förvaltar bostäder och lokaler och ska driftsätta en hyresgästportal (WordPress) på AWS. Den här lösningen provisionerar hela miljön som kod med CloudFormation. Portalen ska vara skalbar, robust och säker, och övervakas centralt. All data ligger i Sverige (`eu-north-1`). Nordvik Fastigheter AB är ett fiktivt bolag i uppgiften.
+
+**Dokumentation (PDF):** [`docs/AWS-Uppgift8-v49-Adrian-Ahlborg.pdf`](docs/AWS-Uppgift8-v49-Adrian-Ahlborg.pdf)
+
+![Hyresgästportalen](docs/portal.png)
+
+## Resultat
+
+Uppmätt mot den riktiga miljön 6 december 2026. Utskrifterna finns i [`docs/resultat/`](docs/resultat).
+
+| Test | Resultat |
+|---|---|
+| [`verify.sh`](docs/resultat/verify.txt) | **73 av 73** kontroller OK: IaC utan drift, 20 IAM-fall i policy simulator, nätverk, data och backup, skalning, monitorering, data i Sverige |
+| [`last.sh`](docs/resultat/last.txt), 120 samtidiga besökare | Utskalning 2 → 3 servrar på cirka 2 minuter, CPU från 77 % till 48 %. 20 200 av 20 206 sidvisningar lyckades, median 0,20 s. CPU-larmet gick efter 5 min över 70 % och blev OK igen |
+| [`fel.sh`](docs/resultat/fel.txt), en server kraschar | Ur load balancern efter 21 s, ersättare frisk efter 157 s, 85 av 87 anrop lyckades |
+| [`zon.sh`](docs/resultat/zon.txt), en zon faller bort | Databasen bytte zon på 30 s (RDS händelselogg), portalen borta cirka 8 s. Servrarna flyttade till den andra zonen på 25 s |
+| [`backup.sh`](docs/resultat/backup.txt) | Dumpen läst in i en testdatabas: 12/12 tabeller, 7/7 inlägg, 6/6 filer. Servern nekas radera backupen |
+| [`andring.sh`](docs/resultat/andring.txt) | Bytet till kontorsnätet ändrar 3 resurser på plats, ingen ersätts |
+| Kostnad (AWS Pricing Calculator) | Cirka **93 USD** en vanlig månad, **113,94 USD** en månad med fullt månadsskifte. Tak 120 USD |
 
 ## Kraven och hur de möts
 
@@ -24,6 +42,8 @@ Nordvik Fastigheter AB förvaltar bostäder och lokaler och ska driftsätta en h
 | All data i Sverige | Allt i `eu-north-1`. Rollerna nekas andra regioner |
 
 ## Arkitektur
+
+![Arkitektur](docs/arkitektur.png)
 
 Fem stackar i Stockholm som bygger på varandra via exports, plus budgeten:
 
@@ -44,6 +64,14 @@ budget                                               (us-east-1, AWS Budgets är
 Portalens innehåll (sidor och nyheter) ligger som filer i [`wordpress/`](wordpress) och läggs in med WP-CLI av [`innehall.sh`](scripts/innehall.sh), också det via SSM.
 
 Alla värden som skiljer en miljö från en annan finns i [`parametrar/nordvik.env`](parametrar/nordvik.env).
+
+### Defense in depth
+
+![Defense in depth](docs/forsvar.png)
+
+### IAM
+
+![IAM](docs/iam.png)
 
 ## Köra
 
@@ -70,7 +98,7 @@ bash teardown.sh           # river allt
 
 ## Avgränsningar
 
-- **Webbservrarna ligger i publika subnät utan NAT gateway.** De tar bara emot trafik från load balancern (NACL och security group) och har inga admin-portar. Privata subnät med NAT gateway är säkrare men hade lagt till drygt 30 USD/mån per zon och spräckt budgeten på 120 USD. Se dokumentationen.
+- **Webbservrarna ligger i publika subnät utan NAT gateway.** De tar bara emot trafik från load balancern (NACL och security group) och har inga admin-portar. Privata subnät med NAT gateway är säkrare: servrarna får ingen publik adress alls. Det kostar cirka 33 USD/mån per zon, och med en per zon blir driften cirka 160–180 USD/mån, över budgeten på 120 USD. Rekommendationen är att höja budgeten och byta. Se dokumentationen, avsnitt 8.
 - **HTTP utan certifikat**, eftersom det inte finns någon domän. I drift: Route 53 och ACM-certifikat på load balancern, och HTTP omdirigeras till HTTPS.
 - **IAM-användarna skapas utan lösenord och nycklar.** Inloggning och MFA sätts upp av IT-drift när en person börjar.
 - WordPress driftsätts som det är. Tyngdpunkten ligger på infrastrukturen runt portalen.
@@ -114,6 +142,17 @@ Om Free plan även hade stoppat RDS Multi-AZ hade samma fil använts (`DB_MULTI_
 | `zon.sh` slog ut zon a medan databasens primär låg i zon b, så failovern flyttade databasen *in i* zonen som skulle vara borta | Testet valde alltid zon a | Testet slår nu ut zonen där databasens primär ligger, vilket är det värsta fallet, och väntar tills RDS rapporterar den nya zonen. Det skriver också ut RDS egen händelselogg. |
 | `zon.sh` såg aldrig databasen byta zon | RDS-fältet `AvailabilityZone` uppdateras först lång tid efter en failover | Testet läser i stället vilken zon databasens endpoint pekar på via DNS och nätverkskortet. Endpointen pekar alltid på den aktiva primären. |
 | `backup.sh` visade livscykelns prefix som `None` och kontonumret i felmeddelandet | Samma prefixfält som ovan. AWS skriver ut kontonumret i `AccessDenied`. | Prefixet läses från `Filter.Prefix`, och kontonumret maskas i utskriften. Återläsningen gjordes samtidigt om från en gzip-kontroll till en riktig inläsning i en tillfällig databas. |
+| Sidan Nyheter saknades i portalen | WP-CLI skapar inte en sida från en tom fil, och felet syntes inte inne i `$(…)` | Egen fil för sidan och `shopt -s inherit_errexit` i [`wordpress/innehall.sh`](wordpress/innehall.sh) |
+
+## Cloud native – nästa steg för Nordvik
+
+Databas, filer, backup, larm och canary är redan hanterade tjänster, och servrarna sköts utan SSH. Det som återstår är WordPress-servrarna. I ordning:
+
+1. **HTTPS** med ACM-certifikat och Route 53 (ryms i budgeten).
+2. **AWS Backup** för RDS och EFS med 30 dagars lagring i stället för egna nattjobb.
+3. **ECS på Fargate**: WordPress som container-image, inga servrar att patcha. Kombineras med privata subnät.
+4. **CloudFront och AWS WAF**: cache nära besökaren och skydd mot vanliga attacker mot WordPress.
+5. **Aurora Serverless v2** utvärderas om lasten varierar mer.
 
 ## CI
 

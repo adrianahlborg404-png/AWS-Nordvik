@@ -1,0 +1,96 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1100 470" font-family="Inter, DejaVu Sans, sans-serif">
+  <defs>
+    <marker id="p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#334155"/>
+    </marker>
+    <style>
+      .t  { font-size: 13px; font-weight: 600; fill: #0f172a; }
+      .s  { font-size: 11px; fill: #334155; }
+      .k  { font-size: 10.5px; fill: #0f172a; }
+      .h  { font-size: 11px; font-weight: 700; fill: #475569; letter-spacing: 0.5px; }
+      .a  { stroke: #334155; stroke-width: 1.8; fill: none; marker-end: url(#p); }
+    </style>
+  </defs>
+
+  <rect x="10" y="40" width="110" height="70" rx="8" fill="#ffffff" stroke="#0f172a" stroke-width="1.2"/>
+  <text x="65" y="70" text-anchor="middle" class="t">Internet</text>
+  <text x="65" y="88" text-anchor="middle" class="s">alla</text>
+  <path class="a" d="M120,75 L140,75"/>
+
+  <!-- Lager 1 -->
+  <rect x="142" y="20" width="225" height="300" rx="8" fill="#f0fdf4" stroke="#16a34a" stroke-width="1.4"/>
+  <text x="254" y="42" text-anchor="middle" class="h" style="fill:#15803d">1 · KANTEN (ALB)</text>
+  <g class="k">
+    <rect x="154" y="54" width="201" height="38" rx="5" fill="#fff" stroke="#bbf7d0"/>
+    <text x="164" y="70">alb-nacl: in 80/443, ut bara</text><text x="164" y="84">till webbsubnäten</text>
+    <rect x="154" y="98" width="201" height="38" rx="5" fill="#fff" stroke="#bbf7d0"/>
+    <text x="164" y="114">alb-sg: HTTP 80 in, ut bara</text><text x="164" y="128">till web-sg</text>
+    <rect x="154" y="142" width="201" height="52" rx="5" fill="#fff" stroke="#bbf7d0"/>
+    <text x="164" y="158">Lyssnarregler: /wp-admin bara</text><text x="164" y="172">från admin-nätet, övriga får</text><text x="164" y="186">403 och når aldrig servrarna</text>
+    <rect x="154" y="200" width="201" height="38" rx="5" fill="#fff" stroke="#bbf7d0"/>
+    <text x="164" y="216">Ogiltiga headers släpps</text><text x="164" y="230">(drop_invalid_header_fields)</text>
+    <rect x="154" y="244" width="201" height="38" rx="5" fill="#fff" stroke="#bbf7d0"/>
+    <text x="164" y="260">Bara servrar som klarar</text><text x="164" y="274">health check får trafik</text>
+  </g>
+  <path class="a" d="M367,170 L387,170"/>
+
+  <!-- Lager 2 -->
+  <rect x="389" y="20" width="225" height="300" rx="8" fill="#f0fdf4" stroke="#16a34a" stroke-width="1.4"/>
+  <text x="501" y="42" text-anchor="middle" class="h" style="fill:#15803d">2 · WEBBSERVRARNA</text>
+  <g class="k">
+    <rect x="401" y="54" width="201" height="38" rx="5" fill="#fff" stroke="#bbf7d0"/>
+    <text x="411" y="70">web-nacl: 80 bara från</text><text x="411" y="84">ALB-subnäten</text>
+    <rect x="401" y="98" width="201" height="38" rx="5" fill="#fff" stroke="#bbf7d0"/>
+    <text x="411" y="114">web-sg: 80 bara från alb-sg,</text><text x="411" y="128">inga admin-portar</text>
+    <rect x="401" y="142" width="201" height="38" rx="5" fill="#fff" stroke="#bbf7d0"/>
+    <text x="411" y="158">Ingen SSH, inget key pair:</text><text x="411" y="172">SSM med IAM och loggning</text>
+    <rect x="401" y="186" width="201" height="38" rx="5" fill="#fff" stroke="#bbf7d0"/>
+    <text x="411" y="202">IMDSv2 krävs, hop limit 1,</text><text x="411" y="216">krypterad disk</text>
+    <rect x="401" y="230" width="201" height="38" rx="5" fill="#fff" stroke="#bbf7d0"/>
+    <text x="411" y="246">Hemligheter från Secrets</text><text x="411" y="260">Manager, inga nycklar på disk</text>
+    <rect x="401" y="274" width="201" height="38" rx="5" fill="#fff" stroke="#bbf7d0"/>
+    <text x="411" y="290">Ut bara 443, 3306 och 2049</text><text x="411" y="304">till rätt mål</text>
+  </g>
+  <path class="a" d="M614,170 L634,170"/>
+
+  <!-- Lager 3 -->
+  <rect x="636" y="20" width="225" height="300" rx="8" fill="#eff6ff" stroke="#1e40af" stroke-width="1.4"/>
+  <text x="748" y="42" text-anchor="middle" class="h" style="fill:#1e40af">3 · DATA (RDS, EFS)</text>
+  <g class="k">
+    <rect x="648" y="54" width="201" height="38" rx="5" fill="#fff" stroke="#bfdbfe"/>
+    <text x="658" y="70">Datasubnät utan route ut,</text><text x="658" y="84">PubliclyAccessible: false</text>
+    <rect x="648" y="98" width="201" height="38" rx="5" fill="#fff" stroke="#bfdbfe"/>
+    <text x="658" y="114">data-nacl: 3306 och 2049</text><text x="658" y="128">bara från webbsubnäten</text>
+    <rect x="648" y="142" width="201" height="38" rx="5" fill="#fff" stroke="#bfdbfe"/>
+    <text x="658" y="158">db-sg och efs-sg: bara från</text><text x="658" y="172">web-sg, ingen trafik ut</text>
+    <rect x="648" y="186" width="201" height="38" rx="5" fill="#fff" stroke="#bfdbfe"/>
+    <text x="658" y="202">Kryptering i vila (RDS, EFS)</text><text x="658" y="216">och TLS till EFS</text>
+    <rect x="648" y="230" width="201" height="38" rx="5" fill="#fff" stroke="#bfdbfe"/>
+    <text x="658" y="246">Lösenordet genereras och</text><text x="658" y="260">ligger bara i Secrets Manager</text>
+  </g>
+  <path class="a" d="M861,170 L881,170"/>
+
+  <!-- Lager 4 -->
+  <rect x="883" y="20" width="207" height="300" rx="8" fill="#fffbeb" stroke="#d97706" stroke-width="1.4"/>
+  <text x="986" y="42" text-anchor="middle" class="h" style="fill:#b45309">4 · BACKUP (S3)</text>
+  <g class="k">
+    <rect x="894" y="54" width="185" height="38" rx="5" fill="#fff" stroke="#fde68a"/>
+    <text x="903" y="70">Deny radering för server-</text><text x="903" y="84">rollen i roll och bucket</text>
+    <rect x="894" y="98" width="185" height="38" rx="5" fill="#fff" stroke="#fde68a"/>
+    <text x="903" y="114">Servrarna bara via VPC-</text><text x="903" y="128">endpointen (aws:SourceVpce)</text>
+    <rect x="894" y="142" width="185" height="38" rx="5" fill="#fff" stroke="#fde68a"/>
+    <text x="903" y="158">Bara HTTPS, Block Public</text><text x="903" y="172">Access, kryptering</text>
+    <rect x="894" y="186" width="185" height="38" rx="5" fill="#fff" stroke="#fde68a"/>
+    <text x="903" y="202">Versionering: en överskriven</text><text x="903" y="216">fil finns kvar i 30 dagar</text>
+    <rect x="894" y="230" width="185" height="38" rx="5" fill="#fff" stroke="#fde68a"/>
+    <text x="903" y="246">Konsulten nekas läsa</text><text x="903" y="260">backuperna (persondata)</text>
+  </g>
+
+  <!-- Tvargaende -->
+  <rect x="142" y="336" width="948" height="56" rx="8" fill="#f5f3ff" stroke="#7c3aed" stroke-width="1.3"/>
+  <text x="156" y="356" class="h" style="fill:#6d28d9">IDENTITET (GÄLLER ALLA LAGER)</text>
+  <text x="156" y="376" class="s">Inga rättigheter direkt på användare · roller med MFA · drift bara från admin-nätet · konsulten bara läsa · rollerna nekas allt utanför eu-north-1</text>
+  <rect x="142" y="402" width="948" height="56" rx="8" fill="#fff7ed" stroke="#ea580c" stroke-width="1.3"/>
+  <text x="156" y="422" class="h" style="fill:#c2410c">UPPTÄCKT (GÄLLER ALLA LAGER)</text>
+  <text x="156" y="442" class="s">VPC Flow Logs (godkänd och nekad trafik) · Apache-, PHP- och databasloggar centralt · 9 larm till driftmejlet · canary utifrån · budget</text>
+</svg>

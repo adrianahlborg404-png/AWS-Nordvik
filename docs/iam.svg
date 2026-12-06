@@ -1,0 +1,111 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1100 520" font-family="Inter, DejaVu Sans, sans-serif">
+  <defs>
+    <marker id="p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#334155"/>
+    </marker>
+    <style>
+      .t  { font-size: 13px; font-weight: 600; fill: #0f172a; }
+      .s  { font-size: 11px; fill: #334155; }
+      .l  { font-size: 10.5px; fill: #475569; }
+      .c  { font-size: 10.5px; font-weight: 600; fill: #b45309; }
+      .n  { font-size: 10.5px; font-weight: 600; fill: #b91c1c; }
+      .g  { font-size: 10.5px; font-weight: 600; fill: #15803d; }
+      .h  { font-size: 11px; font-weight: 700; fill: #475569; letter-spacing: 0.5px; }
+      .a  { stroke: #334155; stroke-width: 1.6; fill: none; marker-end: url(#p); }
+    </style>
+  </defs>
+  <text x="20" y="24" class="h">ANVÄNDARE</text>
+  <text x="215" y="24" class="h">GRUPP (FÅR BARA TA EN ROLL)</text>
+  <text x="520" y="24" class="h">ROLL (TRUST POLICY MED VILLKOR)</text>
+  <text x="830" y="24" class="h">BEHÖRIGHETER</text>
+
+  <!-- Drift -->
+  <rect x="20" y="40" width="160" height="84" rx="8" fill="#ffffff" stroke="#0f172a" stroke-width="1.2"/>
+  <text x="100" y="62" text-anchor="middle" class="t">nordvik-drift-1</text>
+  <text x="100" y="80" text-anchor="middle" class="t">nordvik-drift-2</text>
+  <text x="100" y="98" text-anchor="middle" class="t">nordvik-drift-3</text>
+  <text x="100" y="115" text-anchor="middle" class="l">inga nycklar, egen MFA</text>
+  <path class="a" d="M180,82 L215,82"/>
+  <rect x="215" y="40" width="270" height="84" rx="8" fill="#eff6ff" stroke="#1e40af" stroke-width="1.3"/>
+  <text x="350" y="62" text-anchor="middle" class="t">nordvik-drift</text>
+  <text x="227" y="82" class="s">sts:AssumeRole på drift-admin</text>
+  <text x="227" y="99" class="c">villkor: MFA + admin-nätet</text>
+  <text x="227" y="115" class="l">+ hantera eget lösenord och MFA</text>
+  <path class="a" d="M485,82 L520,82"/>
+  <rect x="520" y="40" width="290" height="84" rx="8" fill="#ffffff" stroke="#1e40af" stroke-width="1.5"/>
+  <text x="665" y="62" text-anchor="middle" class="t">nordvik-drift-admin</text>
+  <text x="532" y="82" class="c">aws:MultiFactorAuthPresent = true</text>
+  <text x="532" y="99" class="c">aws:SourceIp = AdminCidr</text>
+  <text x="532" y="115" class="l">sessioner upp till 4 timmar</text>
+  <path class="a" d="M810,82 L830,82"/>
+  <rect x="830" y="40" width="255" height="84" rx="8" fill="#ffffff" stroke="#0f172a" stroke-width="1.2"/>
+  <text x="842" y="62" class="g">AdministratorAccess</text>
+  <text x="842" y="80" class="n">Deny: allt utanför eu-north-1</text>
+  <text x="842" y="96" class="l">(nordvik-bara-sverige, globala</text>
+  <text x="842" y="110" class="l">tjänster som IAM och Budgets undantas)</text>
+
+  <!-- Konsult -->
+  <rect x="20" y="150" width="160" height="84" rx="8" fill="#ffffff" stroke="#0f172a" stroke-width="1.2"/>
+  <text x="100" y="188" text-anchor="middle" class="t">nordvik-konsult</text>
+  <text x="100" y="206" text-anchor="middle" class="l">inga nycklar, egen MFA</text>
+  <path class="a" d="M180,192 L215,192"/>
+  <rect x="215" y="150" width="270" height="84" rx="8" fill="#eff6ff" stroke="#1e40af" stroke-width="1.3"/>
+  <text x="350" y="172" text-anchor="middle" class="t">nordvik-konsult</text>
+  <text x="227" y="192" class="s">sts:AssumeRole på konsult-read</text>
+  <text x="227" y="209" class="c">villkor: MFA</text>
+  <text x="227" y="225" class="l">kan inte ta driftrollen</text>
+  <path class="a" d="M485,192 L520,192"/>
+  <rect x="520" y="150" width="290" height="84" rx="8" fill="#ffffff" stroke="#1e40af" stroke-width="1.5"/>
+  <text x="665" y="172" text-anchor="middle" class="t">nordvik-konsult-read</text>
+  <text x="532" y="192" class="c">aws:MultiFactorAuthPresent = true</text>
+  <text x="532" y="209" class="l">sessioner upp till 1 timme</text>
+  <path class="a" d="M810,192 L830,192"/>
+  <rect x="830" y="150" width="255" height="118" rx="8" fill="#ffffff" stroke="#0f172a" stroke-width="1.2"/>
+  <text x="842" y="172" class="g">ViewOnlyAccess</text>
+  <text x="842" y="188" class="g">CloudWatchReadOnlyAccess</text>
+  <text x="842" y="206" class="n">Deny: läsa backuper, hemligheter,</text>
+  <text x="842" y="221" class="n">parametrar, dekryptera</text>
+  <text x="842" y="238" class="n">Deny: SSM-session, Run Command</text>
+  <text x="842" y="255" class="n">Deny: allt utanför eu-north-1</text>
+
+  <!-- Tjanster -->
+  <line x1="20" y1="292" x2="1085" y2="292" stroke="#cbd5e1" stroke-width="1"/>
+  <text x="20" y="314" class="h">TJÄNSTER (INGA LAGRADE NYCKLAR, TILLFÄLLIGA NYCKLAR VIA ROLLEN)</text>
+
+  <rect x="20" y="326" width="160" height="92" rx="8" fill="#ffffff" stroke="#0f172a" stroke-width="1.2"/>
+  <text x="100" y="350" text-anchor="middle" class="t">Webbservrarna</text>
+  <text x="100" y="368" text-anchor="middle" class="s">Auto Scaling, 2–6</text>
+  <text x="100" y="386" text-anchor="middle" class="l">nycklarna hämtas via</text>
+  <text x="100" y="400" text-anchor="middle" class="l">IMDSv2, byts automatiskt</text>
+  <path class="a" d="M180,372 L215,372"/>
+  <rect x="215" y="326" width="270" height="92" rx="8" fill="#f0fdf4" stroke="#16a34a" stroke-width="1.3"/>
+  <text x="350" y="348" text-anchor="middle" class="t">instance profile</text>
+  <text x="227" y="368" class="s">i launch template, varje ny server</text>
+  <text x="227" y="384" class="s">får samma roll automatiskt</text>
+  <text x="227" y="402" class="c">trust: ec2.amazonaws.com</text>
+  <path class="a" d="M485,372 L520,372"/>
+  <rect x="520" y="326" width="290" height="92" rx="8" fill="#ffffff" stroke="#16a34a" stroke-width="1.5"/>
+  <text x="665" y="348" text-anchor="middle" class="t">nordvik-web-role</text>
+  <text x="532" y="368" class="s">exakt det WordPress behöver,</text>
+  <text x="532" y="384" class="s">resurserna utpekade med ARN</text>
+  <text x="532" y="402" class="l">importeras från data-stacken</text>
+  <path class="a" d="M810,372 L830,372"/>
+  <rect x="830" y="326" width="255" height="150" rx="8" fill="#ffffff" stroke="#0f172a" stroke-width="1.2"/>
+  <text x="842" y="346" class="g">SSM (AmazonSSMManagedInstanceCore)</text>
+  <text x="842" y="362" class="g">Läsa två hemligheter (DB, salt)</text>
+  <text x="842" y="378" class="g">S3 Get/Put bara db/* och filer/*</text>
+  <text x="842" y="394" class="g">CloudWatch: CWAgent och /nordvik/webb/*</text>
+  <text x="842" y="412" class="n">Deny: radera i S3 (rollen)</text>
+  <text x="842" y="428" class="n">Deny: radera i S3 (bucket policy)</text>
+  <text x="842" y="444" class="n">Deny: S3 om inte via VPC-endpointen</text>
+  <text x="842" y="462" class="l">kan inte stänga av eller skapa servrar</text>
+
+  <rect x="20" y="440" width="465" height="66" rx="8" fill="#fafafa" stroke="#94a3b8" stroke-width="1.1"/>
+  <text x="32" y="460" class="t">Fler tjänsteroller, var och en med en uppgift</text>
+  <text x="32" y="478" class="s">nordvik-canary-role: mätvärden till Nordvik/Canary och sin egen logg</text>
+  <text x="32" y="495" class="s">nordvik-flowlogs-role: bara skriva till /nordvik/flowlogs</text>
+  <rect x="520" y="440" width="290" height="66" rx="8" fill="#fafafa" stroke="#94a3b8" stroke-width="1.1"/>
+  <text x="532" y="460" class="t">Verifierat i IAM policy simulator</text>
+  <text x="532" y="478" class="s">verify.sh: 20 fall, allowed / explicitDeny</text>
+  <text x="532" y="495" class="s">/ implicitDeny som förväntat</text>
+</svg>

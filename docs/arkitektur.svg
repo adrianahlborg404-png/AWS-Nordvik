@@ -1,0 +1,183 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 790" font-family="Inter, DejaVu Sans, sans-serif">
+  <defs>
+    <marker id="p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#334155"/>
+    </marker>
+    <style>
+      .t  { font-size: 13px; font-weight: 600; fill: #0f172a; }
+      .s  { font-size: 11px; fill: #334155; }
+      .l  { font-size: 10.5px; fill: #475569; }
+      .sn { font-size: 10.5px; font-weight: 600; fill: #1e3a5f; }
+      .h  { font-size: 11px; font-weight: 700; fill: #475569; letter-spacing: 0.5px; }
+      .a  { stroke: #334155; stroke-width: 1.6; fill: none; marker-end: url(#p); }
+      .d  { stroke: #334155; stroke-width: 1.4; fill: none; stroke-dasharray: 5 4; marker-end: url(#p); }
+      .r  { stroke: #b91c1c; stroke-width: 1.4; fill: none; stroke-dasharray: 3 3; }
+    </style>
+  </defs>
+
+  <!-- Utanfor AWS -->
+  <rect x="12" y="62" width="140" height="66" rx="8" fill="#ffffff" stroke="#0f172a" stroke-width="1.2"/>
+  <text x="82" y="88" text-anchor="middle" class="t">Hyresgäster</text>
+  <text x="82" y="106" text-anchor="middle" class="s">internet, HTTP 80</text>
+  <text x="82" y="120" text-anchor="middle" class="l">10–20, upp mot 120</text>
+
+  <rect x="12" y="168" width="140" height="96" rx="8" fill="#eff6ff" stroke="#1e40af" stroke-width="1.3"/>
+  <text x="82" y="190" text-anchor="middle" class="t">IT-drift (3)</text>
+  <text x="82" y="207" text-anchor="middle" class="s">kontorsnätet</text>
+  <text x="82" y="222" text-anchor="middle" class="s">198.51.100.0/24</text>
+  <text x="82" y="240" text-anchor="middle" class="l">roll med MFA,</text>
+  <text x="82" y="254" text-anchor="middle" class="l">servrar via SSM</text>
+
+  <rect x="12" y="300" width="140" height="70" rx="8" fill="#ffffff" stroke="#0f172a" stroke-width="1.2"/>
+  <text x="82" y="324" text-anchor="middle" class="t">Extern konsult</text>
+  <text x="82" y="342" text-anchor="middle" class="s">roll med MFA,</text>
+  <text x="82" y="357" text-anchor="middle" class="s">bara läsa</text>
+
+  <!-- Region -->
+  <rect x="168" y="18" width="1022" height="712" rx="10" fill="#fafbfc" stroke="#94a3b8" stroke-width="1.3"/>
+  <text x="182" y="38" class="h">AWS REGION EU-NORTH-1 (STOCKHOLM) · ALL DATA I SVERIGE</text>
+
+  <!-- VPC -->
+  <rect x="192" y="52" width="700" height="560" rx="8" fill="#ffffff" stroke="#16a34a" stroke-width="1.5"/>
+  <text x="206" y="70" class="h" style="fill:#15803d">NORDVIK-VPC 10.20.0.0/16</text>
+
+  <!-- AZ -->
+  <rect x="262" y="78" width="300" height="490" rx="6" fill="none" stroke="#64748b" stroke-width="1.1" stroke-dasharray="6 4"/>
+  <text x="412" y="94" text-anchor="middle" class="h">EU-NORTH-1A</text>
+  <rect x="577" y="78" width="300" height="490" rx="6" fill="none" stroke="#64748b" stroke-width="1.1" stroke-dasharray="6 4"/>
+  <text x="727" y="94" text-anchor="middle" class="h">EU-NORTH-1B</text>
+
+  <!-- IGW -->
+  <rect x="172" y="104" width="64" height="40" rx="5" fill="#ffffff" stroke="#0f172a" stroke-width="1.2"/>
+  <text x="204" y="121" text-anchor="middle" class="sn">IGW</text>
+  <text x="204" y="135" text-anchor="middle" class="l">nordvik-igw</text>
+  <path class="a" d="M152,98 L172,116"/>
+
+  <!-- ALB-lagret -->
+  <rect x="272" y="102" width="280" height="76" rx="5" fill="#f0fdf4" stroke="#86efac"/>
+  <text x="282" y="116" class="sn">nordvik-alb-a 10.20.1.0/24</text>
+  <rect x="587" y="102" width="280" height="76" rx="5" fill="#f0fdf4" stroke="#86efac"/>
+  <text x="597" y="116" class="sn">nordvik-alb-b 10.20.2.0/24</text>
+  <rect x="300" y="124" width="540" height="44" rx="6" fill="#ffffff" stroke="#0f172a" stroke-width="1.3"/>
+  <text x="570" y="142" text-anchor="middle" class="t">Application Load Balancer nordvik-alb</text>
+  <text x="570" y="159" text-anchor="middle" class="s">/wp-admin bara från admin-nätet, övriga får 403 · health check var 10:e s</text>
+  <path class="a" d="M236,130 L300,144"/>
+
+  <!-- Webblagret -->
+  <rect x="272" y="198" width="280" height="162" rx="5" fill="#f0fdf4" stroke="#86efac"/>
+  <text x="282" y="212" class="sn">nordvik-web-a 10.20.11.0/24</text>
+  <rect x="587" y="198" width="280" height="162" rx="5" fill="#f0fdf4" stroke="#86efac"/>
+  <text x="597" y="212" class="sn">nordvik-web-b 10.20.12.0/24</text>
+  <rect x="290" y="222" width="560" height="130" rx="7" fill="none" stroke="#ea580c" stroke-width="1.6" stroke-dasharray="7 4"/>
+  <rect x="440" y="213" width="260" height="18" rx="9" fill="#ffffff" stroke="#ea580c" stroke-width="1.2"/>
+  <text x="570" y="226" text-anchor="middle" class="l" style="fill:#c2410c;font-weight:600">Auto Scaling 2–6 · CPU-mål 50 % · min 4 vid 25:e</text>
+  <rect x="320" y="236" width="200" height="80" rx="6" fill="#ffffff" stroke="#0f172a" stroke-width="1.2"/>
+  <text x="420" y="256" text-anchor="middle" class="t">WordPress (t3.micro)</text>
+  <text x="420" y="273" text-anchor="middle" class="s">Apache + PHP-FPM</text>
+  <text x="420" y="289" text-anchor="middle" class="l">CloudWatch-agent, SSM-agent</text>
+  <text x="420" y="304" text-anchor="middle" class="l">IMDSv2 · krypterad disk</text>
+  <rect x="620" y="236" width="200" height="80" rx="6" fill="#ffffff" stroke="#0f172a" stroke-width="1.2"/>
+  <text x="720" y="256" text-anchor="middle" class="t">WordPress (t3.micro)</text>
+  <text x="720" y="273" text-anchor="middle" class="s">samma launch template</text>
+  <text x="720" y="289" text-anchor="middle" class="l">ingen SSH, inget key pair</text>
+  <text x="720" y="304" text-anchor="middle" class="l">inga lagrade nycklar</text>
+  <path class="a" d="M440,168 L420,236"/>
+  <path class="a" d="M700,168 L720,236"/>
+
+  <!-- Datalagret -->
+  <rect x="272" y="376" width="280" height="150" rx="5" fill="#eff6ff" stroke="#93c5fd"/>
+  <text x="282" y="390" class="sn">nordvik-data-a 10.20.21.0/24</text>
+  <rect x="587" y="376" width="280" height="150" rx="5" fill="#eff6ff" stroke="#93c5fd"/>
+  <text x="597" y="390" class="sn">nordvik-data-b 10.20.22.0/24</text>
+  <text x="282" y="521" class="l">ingen route ut · ej publik</text>
+  <text x="787" y="521" class="l">ingen route ut</text>
+
+  <rect x="288" y="404" width="150" height="74" rx="6" fill="#ffffff" stroke="#1e40af" stroke-width="1.4"/>
+  <text x="363" y="424" text-anchor="middle" class="t">RDS MariaDB</text>
+  <text x="363" y="441" text-anchor="middle" class="s">primär · db.t3.micro</text>
+  <text x="363" y="456" text-anchor="middle" class="l">krypterad, 20 GB gp3</text>
+  <text x="363" y="470" text-anchor="middle" class="l">port 3306</text>
+  <rect x="603" y="404" width="150" height="74" rx="6" fill="#ffffff" stroke="#1e40af" stroke-width="1.4" stroke-dasharray="5 3"/>
+  <text x="678" y="424" text-anchor="middle" class="t">RDS standby</text>
+  <text x="678" y="441" text-anchor="middle" class="s">Multi-AZ</text>
+  <text x="678" y="456" text-anchor="middle" class="l">tar över vid fel,</text>
+  <text x="678" y="470" text-anchor="middle" class="l">uppmätt 30 s</text>
+  <path d="M363,478 L363,494 L678,494 L678,478" stroke="#1e40af" stroke-width="1.4" stroke-dasharray="4 3" fill="none"/>
+  <text x="570" y="507" text-anchor="middle" class="l" style="fill:#1e40af">synkron replikering primär → standby</text>
+
+  <rect x="452" y="404" width="92" height="74" rx="6" fill="#ffffff" stroke="#0f766e" stroke-width="1.3"/>
+  <text x="498" y="426" text-anchor="middle" class="t">EFS</text>
+  <text x="498" y="443" text-anchor="middle" class="s">mount target</text>
+  <text x="498" y="458" text-anchor="middle" class="l">wp-content</text>
+  <text x="498" y="472" text-anchor="middle" class="l">NFS 2049</text>
+  <rect x="767" y="404" width="92" height="74" rx="6" fill="#ffffff" stroke="#0f766e" stroke-width="1.3"/>
+  <text x="813" y="426" text-anchor="middle" class="t">EFS</text>
+  <text x="813" y="443" text-anchor="middle" class="s">mount target</text>
+  <text x="813" y="458" text-anchor="middle" class="l">samma filer</text>
+  <text x="813" y="472" text-anchor="middle" class="l">i båda zonerna</text>
+
+  <path class="a" d="M390,316 L375,404"/>
+  <path class="a" d="M470,316 L490,404"/>
+  <path class="a" d="M660,316 L430,404"/>
+  <path class="a" d="M760,316 L800,404"/>
+
+  <!-- S3-endpoint -->
+  <rect x="577" y="572" width="300" height="32" rx="5" fill="#ffffff" stroke="#0f172a" stroke-width="1.1"/>
+  <text x="727" y="592" text-anchor="middle" class="s">S3 gateway endpoint (route i nordvik-public-rt)</text>
+  <text x="206" y="586" class="l">Varje lager har en egen NACL och security group.</text>
+  <text x="206" y="600" class="l">Kedja: internet → alb-sg → web-sg → db-sg / efs-sg</text>
+  <text x="852" y="270" class="l" text-anchor="end"></text>
+
+  <!-- Tjanster i regionen -->
+  <text x="910" y="70" class="h">REGIONALA TJÄNSTER</text>
+  <rect x="910" y="80" width="268" height="130" rx="8" fill="#f5f3ff" stroke="#7c3aed" stroke-width="1.3"/>
+  <text x="1044" y="102" text-anchor="middle" class="t">CloudWatch</text>
+  <text x="922" y="122" class="s">CPU, minne, disk, ALB och RDS</text>
+  <text x="922" y="139" class="s">loggar: Apache, PHP, backup, RDS</text>
+  <text x="922" y="156" class="s">9 larm · dashboard nordvik-drift</text>
+  <text x="922" y="173" class="s">4 sparade Logs Insights-frågor</text>
+  <text x="922" y="190" class="l">agenten installeras via SSM State</text>
+  <text x="922" y="203" class="l">Manager på varje ny server</text>
+
+  <rect x="910" y="222" width="268" height="58" rx="8" fill="#ffffff" stroke="#0f172a" stroke-width="1.2"/>
+  <text x="1044" y="244" text-anchor="middle" class="t">Systems Manager</text>
+  <text x="1044" y="262" text-anchor="middle" class="s">Session Manager och Run Command</text>
+  <text x="1044" y="275" text-anchor="middle" class="l">i stället för SSH och bastion</text>
+
+  <rect x="910" y="292" width="268" height="52" rx="8" fill="#ffffff" stroke="#0f172a" stroke-width="1.2"/>
+  <text x="1044" y="314" text-anchor="middle" class="t">Secrets Manager</text>
+  <text x="1044" y="332" text-anchor="middle" class="s">DB-lösenord och WordPress-nycklar</text>
+
+  <path class="a" d="M850,280 L910,280"/>
+  <text x="852" y="365" class="l" style="fill:#475569"></text>
+
+  <rect x="910" y="420" width="268" height="112" rx="8" fill="#fffbeb" stroke="#d97706" stroke-width="1.4"/>
+  <text x="1044" y="442" text-anchor="middle" class="t">S3 nordvik-backup-adrianahlborg-01</text>
+  <text x="922" y="462" class="s">db/ databasdump varje natt, 30 dagar</text>
+  <text x="922" y="479" class="s">filer/ spegel, gamla versioner 30 dagar</text>
+  <text x="922" y="496" class="s">versionering, kryptering, ingen publik</text>
+  <text x="922" y="516" class="l" style="fill:#b45309;font-weight:600">servrarna: läsa och skriva, aldrig radera</text>
+  <path class="a" d="M877,588 L960,588 L960,532"/>
+
+  <rect x="910" y="556" width="0" height="0"/>
+  <rect x="990" y="548" width="188" height="58" rx="8" fill="#ffffff" stroke="#0f172a" stroke-width="1.2"/>
+  <text x="1084" y="570" text-anchor="middle" class="t">SNS nordvik-larm</text>
+  <text x="1084" y="588" text-anchor="middle" class="s">e-post till driftmejlet</text>
+  <path class="a" d="M1178,145 L1186,145 L1186,577 L1178,577"/>
+
+  <rect x="910" y="626" width="268" height="66" rx="8" fill="#fff7ed" stroke="#ea580c" stroke-width="1.3"/>
+  <text x="1044" y="648" text-anchor="middle" class="t">Lambda-canary (serverless)</text>
+  <text x="1044" y="666" text-anchor="middle" class="s">EventBridge var 5:e minut: hämtar</text>
+  <text x="1044" y="681" text-anchor="middle" class="s">portalen utifrån, mäter svar och tid</text>
+
+  <text x="192" y="640" class="h">LAGRING SOM VÄXER</text>
+  <text x="192" y="658" class="s">Databas 2 GB (+100 MB/mån) i RDS 20 GB · filer 20 GB (+500 MB/mån) i EFS, IA efter 30 dagar</text>
+  <text x="192" y="676" class="s">Alla fem stackar och budgeten byggs från repot: natverk → data → iam → webb → overvakning</text>
+  <text x="192" y="712" class="l">Servrarna når CloudWatch, Systems Manager, Secrets Manager och S3 med serverrollen (instance profile), utan nycklar.</text>
+  <text x="192" y="694" class="l">Admin-regeln (din IP under arbetet, 198.51.100.0/24 i drift) är en parameter: andring.sh visar bytet.</text>
+
+  <!-- Budget utanfor regionen -->
+  <rect x="910" y="742" width="268" height="40" rx="8" fill="#ffffff" stroke="#94a3b8" stroke-width="1.2" stroke-dasharray="5 3"/>
+  <text x="1044" y="760" text-anchor="middle" class="t">AWS Budgets 120 USD/mån</text>
+  <text x="1044" y="775" text-anchor="middle" class="l">global tjänst, stack i us-east-1 · ingen kunddata</text>
+</svg>
