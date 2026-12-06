@@ -75,7 +75,9 @@ LOGG=$(mktemp); KROPP=$(mktemp)
   done
 ) &
 ANROPARE=$!
-trap 'kill $ANROPARE 2>/dev/null; rm -f "$LOGG" "$KROPP"' EXIT
+# Avbryts testet (Ctrl+C) far gruppen anda tillbaka bada zonerna
+trap 'kill $ANROPARE 2>/dev/null; rm -f "$LOGG" "$KROPP"
+      aws autoscaling update-auto-scaling-group --auto-scaling-group-name "$ASG" --vpc-zone-identifier "$SUB_A,$SUB_B"' EXIT
 sleep 10
 
 echo ""
