@@ -1,0 +1,55 @@
+# Zonbortfall - tva korningar av zon.sh 2026-12-06
+# Korning A (14:33): webbservrarna flyttas fran zon b till zon a
+# Korning B (14:49): databasens primar byter fran zon b till zon a, matt via endpointens DNS
+# (I korning A visade RDS-faltet AvailabilityZone fortfarande den gamla zonen, se README "Fel under bygget".)
+
+=== Korning A: webbservrarna ===
+Nordvik - zonbortfall (eu-north-1b), 2026-12-06 14:33
+Fore: servrar per zon eu-north-1a:1 eu-north-1b:2
+
+==> 14:34:01 Zon eu-north-1b faller bort
+    webbservrarna: bara eu-north-1a far anvandas
+    databasen: failover till standbyn i eu-north-1a startad
+==> Foljer forloppet
+    +10s   servrar per zon: eu-north-1a:1 eu-north-1b:2
+    +25s   servrar per zon: eu-north-1a:1
+    +39s   servrar per zon: eu-north-1a:1
+    +54s   servrar per zon: eu-north-1a:1
+    +69s   servrar per zon: eu-north-1a:1
+    +84s   servrar per zon: eu-north-1a:1
+    +98s   servrar per zon: eu-north-1a:3
+
+=== Korning B: databasen ===
+scripts $ bash zon.sh
+Nordvik - zonbortfall (eu-north-1b), 2026-12-06 14:49
+Fore: servrar per zon eu-north-1a:2 | databasen primar i eu-north-1b (enligt DNS)
+
+==> 14:49:42 Zon eu-north-1b faller bort
+    webbservrarna: bara eu-north-1a far anvandas
+    databasen: failover till standbyn i eu-north-1a startad
+==> Foljer forloppet (max 15 min)
+    +10s   servrar per zon: eu-north-1a:2                databas: rebooting i eu-north-1b
+    +24s   servrar per zon: eu-north-1a:2                databas: rebooting i eu-north-1a
+    +37s   servrar per zon: eu-north-1a:2                databas: rebooting i eu-north-1a
+    +51s   servrar per zon: eu-north-1a:2                databas: rebooting i eu-north-1a
+    +65s   servrar per zon: eu-north-1a:2                databas: available i eu-north-1a
+
+==> Sammanfattning
+    Anrop under testet: 41, lyckade (200): 37, misslyckade: 4
+    Misslyckade anrop (tid och kod):
+      14:49:59 000
+      14:50:03 500
+      14:50:05 500
+      14:50:07 500
+    Efter: servrar per zon eu-north-1a:2 | databasen primar i eu-north-1a (enligt DNS)
+    RDS egen handelselogg:
+      2026-12-06T13:34:20.441000+00:00  Multi-AZ instance failover started.
+      2026-12-06T13:34:31.519000+00:00  DB instance restarted
+      2026-12-06T13:34:55.387000+00:00  Multi-AZ instance failover completed
+      2026-12-06T13:34:55.387000+00:00  The user requested a failover of the DB instance.
+      2026-12-06T13:49:55.646000+00:00  Multi-AZ instance failover started.
+      2026-12-06T13:50:08.875000+00:00  DB instance restarted
+      2026-12-06T13:50:25.503000+00:00  The user requested a failover of the DB instance.
+      2026-12-06T13:50:25.503000+00:00  Multi-AZ instance failover completed
+
+==> Aterstaller gruppen till bada zonerna (som i koden)

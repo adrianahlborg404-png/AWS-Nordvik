@@ -76,8 +76,9 @@ LOGG=$(mktemp); KROPP=$(mktemp)
 ) &
 ANROPARE=$!
 # Avbryts testet (Ctrl+C) far gruppen anda tillbaka bada zonerna
+ATERSTALLD=0
 trap 'kill $ANROPARE 2>/dev/null; rm -f "$LOGG" "$KROPP"
-      aws autoscaling update-auto-scaling-group --auto-scaling-group-name "$ASG" --vpc-zone-identifier "$SUB_A,$SUB_B"' EXIT
+      [ "$ATERSTALLD" = 1 ] || aws autoscaling update-auto-scaling-group --auto-scaling-group-name "$ASG" --vpc-zone-identifier "$SUB_A,$SUB_B"' EXIT
 sleep 10
 
 echo ""
@@ -122,6 +123,6 @@ aws rds describe-events --source-type db-instance --source-identifier "$DB_ID" -
 
 echo ""
 echo "==> Aterstaller gruppen till bada zonerna (som i koden)"
-aws autoscaling update-auto-scaling-group --auto-scaling-group-name "$ASG" --vpc-zone-identifier "$SUB_A,$SUB_B"
+aws autoscaling update-auto-scaling-group --auto-scaling-group-name "$ASG" --vpc-zone-identifier "$SUB_A,$SUB_B" && ATERSTALLD=1
 echo "    Gruppen fordelar om servrarna over bada zonerna inom nagra minuter (AZ rebalance)."
 echo "    Databasen stannar i sin nya zon, den gamla primaren ar nu standby."
