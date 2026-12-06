@@ -7,6 +7,7 @@
 # Kan koras om: sidor och inlagg uppdateras i stallet for att dubbleras.
 # =============================================================
 set -euo pipefail
+shopt -s inherit_errexit   # fel inne i $(...) ska ocksa stoppa skriptet
 cd "$(dirname "$0")"
 chmod -R a+rX .
 
@@ -31,6 +32,7 @@ sida() {
     id=$(w post create "$fil" --post_type=page --post_title="$titel" --post_name="$slug" \
       --menu_order="$ordning" --post_status=publish --comment_status=closed --porcelain)
   fi
+  [ -n "$id" ] || { echo "Sidan $slug kunde inte skapas" >&2; return 1; }
   echo "$id"
 }
 # inlagg <slug> <titel> <fil> <datum> [id att ateranvanda]
@@ -47,6 +49,10 @@ inlagg() {
   echo "$id"
 }
 
+# Svenska for WordPress och temat (datum, "Sidan hittades inte", knappar i temat)
+w language core install sv_SE --activate >/dev/null 2>&1 || echo "Svenska sprakfiler kunde inte hamtas, behaller engelska"
+w language theme install --all sv_SE >/dev/null 2>&1 || true
+
 # Sajten
 w option update blogname "Nordvik Fastigheter" >/dev/null
 w option update blogdescription "Hyresgästportalen" >/dev/null
@@ -59,7 +65,7 @@ w option update default_comment_status closed >/dev/null
 START=$(sida start "Start" sidor/start.html 1)
 BO=$(sida bo-hos-oss "Bo hos oss" sidor/bo-hos-oss.html 2)
 FEL=$(sida felanmalan "Felanmälan" sidor/felanmalan.html 3 2)
-NYHETER=$(sida nyheter "Nyheter" /dev/null 4)
+NYHETER=$(sida nyheter "Nyheter" sidor/nyheter.html 4)
 KONTAKT=$(sida kontakt "Kontakt" sidor/kontakt.html 5)
 OM=$(sida om-portalen "Om portalen" sidor/om-portalen.html 6)
 # Startsidan utan sidtitel ovanfor bilden (mallen finns i standardtemat Twenty Twenty-Five)
