@@ -1,1 +1,72 @@
-# AWS-Nordvik
+# AWS-Nordvik – hyresgästportal på AWS
+
+[![CI](https://github.com/adrianahlborg404-png/AWS-Nordvik/actions/workflows/ci.yml/badge.svg)](https://github.com/adrianahlborg404-png/AWS-Nordvik/actions/workflows/ci.yml)
+
+Slutuppgift (uppgift 8, v49) i kursen Amazon Web Services, Moln- och virtualiseringsspecialist, Campus Mölndal.
+**Adrian Ahlborg**
+
+Nordvik Fastigheter AB förvaltar bostäder och lokaler och ska driftsätta en hyresgästportal (WordPress) på AWS. Den här lösningen provisionerar hela miljön som kod med CloudFormation. Portalen ska vara skalbar, robust och säker, och övervakas centralt. All data ligger i Sverige (`eu-north-1`).
+
+## Kraven och hur de möts
+
+| Nordviks krav | Lösning |
+|---|---|
+| 10–20 besökare dagtid, upp mot 120 vid månadsskiftet. En `t3.micro` klarar ~30 vid 70 % CPU | Auto Scaling 2–6 servrar, target tracking på 50 % CPU och schemalagd skalning: minst 4 servrar den 25:e–2:a |
+| Ska svara även om en server eller en hel zon faller bort | ALB och servrar i två zoner, RDS **Multi-AZ** och EFS i båda zonerna |
+| Databas 2 GB (+100 MB/mån), filer 20 GB (+500 MB/mån) | RDS MariaDB 20 GB `gp3`, EFS för uppladdade filer, med IA-lagring efter 30 dagar |
+| Backup 30 dagar, utanför servrarna | Nattlig databasdump och filspegel i S3 med versionering och livscykel 30 dagar, plus RDS egna backuper 30 dagar |
+| Servrarna läser och skriver backup men raderar inte, inga nycklar på servrarna | Serverroll via instance profile. Uttryckligt *Deny* på radering i både rollen och bucket policyn. Bara via VPC:ts S3-endpoint |
+| IT-drift (3 personer) administrerar, extern konsult får bara läsa | Grupper som bara får ta en roll: `nordvik-drift-admin` (MFA och admin-nätet) och `nordvik-konsult-read` (MFA, ViewOnly, nekas data) |
+| Databasen aldrig nåbar från internet | Datasubnät utan route ut, NACL per lager, `PubliclyAccessible: false`, `db-sg` bara från `web-sg` |
+| Admin bara från kontorsnätet 198.51.100.0/24 | `/wp-admin` spärras i load balancern för alla andra. Ingen SSH, servrarna nås via SSM. Bytet till kontorsnätet görs med [`andring.sh`](scripts/andring.sh) |
+| Larm vid CPU > 70 % i 5 min, minne > 80 %, disk > 80 % | CloudWatch-agent, 9 larm till driftmejlet, dashboard och canary |
+| Högst 120 USD/mån, budget med larm | AWS Budget i koden (80 %, prognos 100 % och 100 %), kostnadsberäkning nedan |
+| All data i Sverige | Allt i `eu-north-1`. Rollerna nekas andra regioner |
+
+## Arkitektur
+
+Fem stackar som bygger på varandra via exports:
+
+```
+natverk -> data -> iam -> webb -> overvakning
+```
+
+| Stack | Innehåll |
+|---|---|
+| [`natverk.yaml`](cloudformation/natverk.yaml) | VPC `10.20.0.0/16`, sex subnät (ALB, webb och data i två zoner), en NACL per lager, security groups i kedja, S3 gateway endpoint, VPC Flow Logs |
+| [`data.yaml`](cloudformation/data.yaml) | RDS MariaDB Multi-AZ, EFS, Secrets Manager (DB-lösenord och WordPress-nycklar), S3-backup med versionering, livscykel och bucket policy |
+| [`iam.yaml`](cloudformation/iam.yaml) | Serverroll, driftroll, konsultroll, grupper, användare (utan inloggningsuppgifter) och regionspärr |
+| [`webb.yaml`](cloudformation/webb.yaml) | Launch template (WordPress via user data), ALB med admin-spärr, Auto Scaling 2–6 med target tracking och schemalagd skalning |
+| [`overvakning.yaml`](cloudformation/overvakning.yaml) | CloudWatch-agent via SSM, loggrupper, metric filters, 9 larm, SNS till e-post, dashboard, Logs Insights-frågor, Lambda-canary och budget |
+
+Alla värden som skiljer en miljö från en annan finns i [`parametrar/nordvik.env`](parametrar/nordvik.env).
+
+## Köra
+
+I AWS CloudShell, region Stockholm:
+
+```bash
+git clone https://github.com/adrianahlborg404-png/AWS-Nordvik.git
+cd AWS-Nordvik/scripts
+
+bash deploy.sh <DIN-IP>    # hela miljön, 25-35 min. Bekräfta mejlet från AWS Notifications.
+bash verify.sh             # verifierar alla delmoment
+bash last.sh               # 120 simulerade besökare, visar utskalning
+bash fel.sh                # en server kraschar medan portalen anropas
+bash zon.sh                # en zon faller bort och databasen byter zon
+bash backup.sh             # backup, återläsning och nekad radering
+bash loggar.sh             # sparade Logs Insights-frågor
+bash andring.sh            # visar bytet av admin-nätet till kontorsnätet
+bash teardown.sh           # river allt
+```
+
+## Avgränsningar
+
+- **Webbservrarna ligger i publika subnät utan NAT gateway.** De tar bara emot trafik från load balancern (NACL och security group) och har inga admin-portar. Privata subnät med NAT gateway är säkrare men hade lagt till drygt 30 USD/mån per zon och spräckt budgeten på 120 USD. Se dokumentationen.
+- **HTTP utan certifikat**, eftersom det inte finns någon domän. I drift: Route 53 och ACM-certifikat på load balancern, och HTTP omdirigeras till HTTPS.
+- **IAM-användarna skapas utan lösenord och nycklar.** Inloggning och MFA sätts upp av IT-drift när en person börjar.
+- WordPress driftsätts som det är. Tyngdpunkten ligger på infrastrukturen runt portalen.
+
+## CI
+
+GitHub Actions kör `bash -n`, ShellCheck och cfn-lint på varje push.

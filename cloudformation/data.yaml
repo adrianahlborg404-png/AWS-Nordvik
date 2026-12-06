@@ -1,0 +1,265 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  Nordvik Fastigheter AB, hyresgastportal. Stack: <prefix>-data. Kraver
+  natverksstacken. RDS MariaDB Multi-AZ i datasubnaten, EFS for uppladdade
+  filer i bada zonerna, hemligheter i Secrets Manager och en versionerad
+  S3-bucket for backup som sparas i 30 dagar.
+
+# =============================================================
+# Lager 2 av 5: natverk -> data -> iam -> webb -> overvakning
+#
+# Nordviks krav och hur de mots:
+#   - "Fortsatta svara om en hel zon faller bort": RDS Multi-AZ (en
+#     standby i den andra zonen tar over automatiskt) och EFS med
+#     mount targets i bada zonerna.
+#   - "Data kvar nar servrar byts": databasen i RDS, filerna pa EFS.
+#     Servrarna sjalva har inget som maste sparas.
+#   - "Backup 30 dagar, utanfor servrarna": RDS egna backuper 30 dagar
+#     (point-in-time restore) + nattlig dump och filer i S3. Livscykel-
+#     regler tar bort det som ar aldre an 30 dagar, inte servrarna.
+#   - "Servrarna far skriva men inte radera backup": bucket policyn
+#     nekar serverrollen radering, och kraver att den kommer via VPC:ts
+#     S3-endpoint. Versionering gor att en overskriven fil finns kvar.
+#   - "Databasen aldrig natbar fran internet": datasubnat utan route ut,
+#     PubliclyAccessible false, db-sg bara fran webbservrarna.
+#   - "All data i Sverige": allt skapas i regionen stacken kors i
+#     (eu-north-1), aven backuperna.
+# =============================================================
+
+Parameters:
+  Prefix:
+    Type: String
+    Default: nordvik
+    AllowedPattern: "[a-z][a-z0-9-]*"
+  BackupBucketName:
+    Type: String
+    AllowedPattern: "[a-z0-9][a-z0-9.-]{2,62}"
+    Description: Globalt unikt, t.ex. nordvik-backup-anvandarnamn-01
+  DbInstanceClass:
+    Type: String
+    Default: db.t3.micro
+    AllowedValues: [db.t3.micro, db.t3.small]
+  DbStorageGb:
+    Type: Number
+    Default: 20
+    MinValue: 20
+    MaxValue: 200
+    Description: 2 GB idag, +100 MB/man. 20 GB racker i over 10 ar, se dokumentationen.
+  DbMultiAz:
+    Type: String
+    Default: "true"
+    AllowedValues: ["true", "false"]
+    Description: Standby i andra zonen. Kravs for att klara att en zon faller bort.
+  RdsBackupDays:
+    Type: Number
+    Default: 30
+    MinValue: 0
+    MaxValue: 35
+    Description: RDS automatiska backuper (point-in-time restore)
+  S3BackupDays:
+    Type: Number
+    Default: 30
+    MinValue: 1
+    Description: Backuper i S3 aldre an sa har manga dagar tas bort av livscykelregeln
+  DeletionProtection:
+    Type: String
+    Default: "false"
+    AllowedValues: ["true", "false"]
+    Description: true i drift. false i labbet sa att teardown fungerar.
+
+Resources:
+  DbSubnetGroup:
+    Type: AWS::RDS::DBSubnetGroup
+    Properties:
+      DBSubnetGroupName: !Sub "${Prefix}-db-subnets"
+      DBSubnetGroupDescription: Datasubnaten i bada zonerna, utan vag till internet
+      SubnetIds:
+        - !ImportValue { "Fn::Sub": "${Prefix}-data-subnet-a" }
+        - !ImportValue { "Fn::Sub": "${Prefix}-data-subnet-b" }
+
+  # Losenordet genereras av Secrets Manager och finns aldrig i koden
+  DbSecret:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      Name: !Sub "${Prefix}-db"
+      Description: !Sub "Admin-losenord for ${Prefix}-db"
+      GenerateSecretString:
+        SecretStringTemplate: '{"username": "admin"}'
+        GenerateStringKey: password
+        PasswordLength: 24
+        ExcludePunctuation: true
+
+  # Fro for WordPress-nycklarna: samma pa alla servrar, sa att inloggningen
+  # galler oavsett vilken server load balancern valjer
+  WpSaltSecret:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      Name: !Sub "${Prefix}-wp-salt"
+      Description: !Sub "Fro for WordPress-nycklarna i ${Prefix}"
+      GenerateSecretString:
+        PasswordLength: 64
+        ExcludePunctuation: true
+
+  # Databasens fellogg skickas till CloudWatch Logs. Gruppen skapas har
+  # med lagringstid, annars skapar RDS en som sparas for evigt.
+  DbErrorLogs:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub "/aws/rds/instance/${Prefix}-db/error"
+      RetentionInDays: 30
+
+  Database:
+    Type: AWS::RDS::DBInstance
+    DependsOn: DbErrorLogs
+    DeletionPolicy: Delete           # i drift: Snapshot (en sista kopia sparas)
+    UpdateReplacePolicy: Delete
+    Properties:
+      DBInstanceIdentifier: !Sub "${Prefix}-db"
+      Engine: mariadb
+      EngineVersion: "11.4"
+      DBInstanceClass: !Ref DbInstanceClass
+      AllocatedStorage: !Ref DbStorageGb
+      StorageType: gp3
+      StorageEncrypted: true
+      MasterUsername: admin
+      MasterUserPassword: !Sub "{{resolve:secretsmanager:${DbSecret}:SecretString:password}}"
+      DBName: wordpress
+      Port: !ImportValue { "Fn::Sub": "${Prefix}-db-port" }
+      DBSubnetGroupName: !Ref DbSubnetGroup
+      VPCSecurityGroups: [!ImportValue { "Fn::Sub": "${Prefix}-db-sg-id" }]
+      PubliclyAccessible: false
+      MultiAZ: !Ref DbMultiAz
+      BackupRetentionPeriod: !Ref RdsBackupDays
+      PreferredBackupWindow: "00:30-01:00"              # UTC, natt i Sverige
+      PreferredMaintenanceWindow: "sun:02:00-sun:02:30"
+      DeletionProtection: !Ref DeletionProtection
+      DeleteAutomatedBackups: true
+      CopyTagsToSnapshot: true
+      AutoMinorVersionUpgrade: true
+      EnableCloudwatchLogsExports: [error]              # databasens fellogg centralt
+      Tags: [{ Key: Name, Value: !Sub "${Prefix}-db" }]
+
+  # ---------------------------------------------------------
+  # EFS for wp-content (uppladdade filer, teman, plugins).
+  # 20 GB idag, +500 MB/man. Filer som inte lasts pa 30 dagar flyttas
+  # till Infrequent Access, som ar mycket billigare.
+  # ---------------------------------------------------------
+  FileSystem:
+    Type: AWS::EFS::FileSystem
+    Properties:
+      Encrypted: true
+      PerformanceMode: generalPurpose
+      ThroughputMode: elastic
+      LifecyclePolicies:
+        - TransitionToIA: AFTER_30_DAYS
+        - TransitionToPrimaryStorageClass: AFTER_1_ACCESS
+      BackupPolicy: { Status: DISABLED }   # filerna synkas till S3 varje natt
+      FileSystemTags: [{ Key: Name, Value: !Sub "${Prefix}-efs" }]
+
+  MountTargetA:
+    Type: AWS::EFS::MountTarget
+    Properties:
+      FileSystemId: !Ref FileSystem
+      SubnetId: !ImportValue { "Fn::Sub": "${Prefix}-data-subnet-a" }
+      SecurityGroups: [!ImportValue { "Fn::Sub": "${Prefix}-efs-sg-id" }]
+  MountTargetB:
+    Type: AWS::EFS::MountTarget
+    Properties:
+      FileSystemId: !Ref FileSystem
+      SubnetId: !ImportValue { "Fn::Sub": "${Prefix}-data-subnet-b" }
+      SecurityGroups: [!ImportValue { "Fn::Sub": "${Prefix}-efs-sg-id" }]
+
+  # ---------------------------------------------------------
+  # Backup-bucketen
+  #   db/     nattlig databasdump, tas bort efter 30 dagar
+  #   filer/  spegel av uppladdade filer (aws s3 sync utan --delete).
+  #           Versionering: en andrad fil finns kvar som gammal version
+  #           i 30 dagar. En fil som tas bort i portalen ligger kvar i
+  #           spegeln, eftersom servrarna inte far radera.
+  # ---------------------------------------------------------
+  BackupBucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Delete             # teardown.sh tommer bucketen forst
+    Properties:
+      BucketName: !Ref BackupBucketName
+      VersioningConfiguration: { Status: Enabled }
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        IgnorePublicAcls: true
+        BlockPublicPolicy: true
+        RestrictPublicBuckets: true
+      OwnershipControls:
+        Rules: [{ ObjectOwnership: BucketOwnerEnforced }]
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault: { SSEAlgorithm: AES256 }
+            BucketKeyEnabled: true
+      LifecycleConfiguration:
+        Rules:
+          # Dumpen markeras som borttagen efter 30 dagar och raderas helt dagen efter
+          - Id: databasdumpar-30-dagar
+            Status: Enabled
+            Prefix: db/
+            ExpirationInDays: !Ref S3BackupDays
+            NoncurrentVersionExpiration: { NoncurrentDays: 1 }
+            AbortIncompleteMultipartUpload: { DaysAfterInitiation: 1 }
+          # Spegeln av filerna: tidigare versioner av andrade filer sparas 30 dagar
+          - Id: filer-gamla-versioner-30-dagar
+            Status: Enabled
+            Prefix: filer/
+            NoncurrentVersionExpiration: { NoncurrentDays: !Ref S3BackupDays }
+            AbortIncompleteMultipartUpload: { DaysAfterInitiation: 1 }
+      Tags: [{ Key: Name, Value: !Sub "${Prefix}-backup" }]
+
+  # Bucket policyn galler oavsett vad rollens egen policy sager (defense
+  # in depth). Rollens namn anvands i stallet for ARN fran IAM-stacken,
+  # eftersom IAM-stacken skapas efter den har.
+  BackupBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref BackupBucket
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: BaraHttps
+            Effect: Deny
+            Principal: "*"
+            Action: "s3:*"
+            Resource: [!GetAtt BackupBucket.Arn, !Sub "${BackupBucket.Arn}/*"]
+            Condition: { Bool: { "aws:SecureTransport": "false" } }
+          - Sid: ServrarnaFarAldrigRadera
+            Effect: Deny
+            Principal: "*"
+            Action: [s3:DeleteObject, s3:DeleteObjectVersion, s3:PutLifecycleConfiguration,
+                     s3:PutBucketVersioning, s3:PutBucketPolicy, s3:DeleteBucketPolicy]
+            Resource: [!GetAtt BackupBucket.Arn, !Sub "${BackupBucket.Arn}/*"]
+            Condition:
+              ArnLike: { "aws:PrincipalArn": !Sub "arn:aws:iam::${AWS::AccountId}:role/${Prefix}-web-role" }
+          - Sid: ServrarnaBaraViaVpcEndpoint
+            Effect: Deny
+            Principal: "*"
+            Action: "s3:*"
+            Resource: [!GetAtt BackupBucket.Arn, !Sub "${BackupBucket.Arn}/*"]
+            Condition:
+              ArnLike: { "aws:PrincipalArn": !Sub "arn:aws:iam::${AWS::AccountId}:role/${Prefix}-web-role" }
+              StringNotEquals: { "aws:SourceVpce": !ImportValue { "Fn::Sub": "${Prefix}-s3-endpoint-id" } }
+
+Outputs:
+  DbSecretArn:
+    Value: !Ref DbSecret
+    Export: { Name: !Sub "${Prefix}-db-secret-arn" }
+  WpSaltSecretArn:
+    Value: !Ref WpSaltSecret
+    Export: { Name: !Sub "${Prefix}-wp-salt-arn" }
+  DbEndpoint:
+    Value: !GetAtt Database.Endpoint.Address
+    Export: { Name: !Sub "${Prefix}-db-endpoint" }
+  DbInstanceId:
+    Value: !Ref Database
+    Export: { Name: !Sub "${Prefix}-db-instance-id" }
+  FileSystemId:
+    Value: !Ref FileSystem
+    Export: { Name: !Sub "${Prefix}-efs-id" }
+  BackupBucket:
+    Value: !Ref BackupBucket
+    Export: { Name: !Sub "${Prefix}-backup-bucket" }

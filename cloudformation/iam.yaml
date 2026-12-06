@@ -1,0 +1,301 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  Nordvik Fastigheter AB, hyresgastportal. Stack: <prefix>-iam. Kraver
+  data-stacken. Identiteter och behorigheter enligt least privilege:
+  IT-drift och extern konsult via roller med MFA, och serverrollen som ger
+  webbservrarna atkomst utan lagrade nycklar.
+
+# =============================================================
+# Lager 3 av 5: natverk -> data -> iam -> webb -> overvakning
+#
+# Ingen person far behorighet direkt pa sin anvandare. Anvandarna ar
+# medlemmar i en grupp, och gruppen far bara ta en roll (sts:AssumeRole):
+#
+#   nordvik-drift-1..3 -> grupp nordvik-drift   -> roll nordvik-drift-admin
+#                         (MFA + Nordviks admin-nat)  administrera allt i Sverige
+#   nordvik-konsult    -> grupp nordvik-konsult -> roll nordvik-konsult-read
+#                         (MFA)                       lasa instanser, larm, loggar
+#
+#   webbservrarna      -> instance profile      -> roll nordvik-web-role
+#                         (tillfalliga nycklar via IMDSv2, inga lagrade nycklar)
+#
+# Villkoren (MFA, kontorsnatet) star bade i gruppens policy och i rollens
+# trust policy: tva lager som maste vara uppfyllda samtidigt.
+# Rollerna nekas allt utanfor regionen, sa att inget kan skapas utanfor
+# Sverige. Anvandarna skapas utan losenord och nycklar: inloggning och
+# MFA satts upp av IT-drift nar personen borjar.
+# =============================================================
+
+Parameters:
+  Prefix:
+    Type: String
+    Default: nordvik
+    AllowedPattern: "[a-z][a-z0-9-]*"
+  AdminCidr:
+    Type: String
+    AllowedPattern: "(\\d{1,3}\\.){3}\\d{1,3}/\\d{1,2}"
+    Description: Natet som far administrera. Min IP under arbetet, 198.51.100.0/24 i drift.
+
+Resources:
+  # ---------------------------------------------------------
+  # Serverrollen: exakt det WordPress-servrarna behover
+  # ---------------------------------------------------------
+  WebRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub "${Prefix}-web-role"
+      Description: WordPress-servrarna. Tillfalliga nycklar via instance profile.
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: { Service: ec2.amazonaws.com }
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - !Sub "arn:${AWS::Partition}:iam::aws:policy/AmazonSSMManagedInstanceCore"   # SSM i stallet for SSH
+      Policies:
+        - PolicyName: las-hemligheter
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: secretsmanager:GetSecretValue
+                Resource:
+                  - !ImportValue { "Fn::Sub": "${Prefix}-db-secret-arn" }
+                  - !ImportValue { "Fn::Sub": "${Prefix}-wp-salt-arn" }
+        - PolicyName: backup-las-och-skriv
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Sid: ListaBackup
+                Effect: Allow
+                Action: s3:ListBucket
+                Resource: !Sub
+                  - "arn:aws:s3:::${Bucket}"
+                  - Bucket: !ImportValue { "Fn::Sub": "${Prefix}-backup-bucket" }
+              - Sid: LasOchSkrivBackup
+                Effect: Allow
+                Action: [s3:GetObject, s3:PutObject]
+                Resource:
+                  - !Sub ["arn:aws:s3:::${Bucket}/db/*",    { Bucket: !ImportValue { "Fn::Sub": "${Prefix}-backup-bucket" } }]
+                  - !Sub ["arn:aws:s3:::${Bucket}/filer/*", { Bucket: !ImportValue { "Fn::Sub": "${Prefix}-backup-bucket" } }]
+              - Sid: AldrigRadera
+                Effect: Deny
+                Action: [s3:DeleteObject, s3:DeleteObjectVersion, s3:DeleteBucket]
+                Resource: "*"
+        - PolicyName: cloudwatch-agent
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: cloudwatch:PutMetricData
+                Resource: "*"
+                Condition: { StringEquals: { "cloudwatch:namespace": CWAgent } }
+              - Effect: Allow
+                Action: [logs:CreateLogStream, logs:PutLogEvents, logs:DescribeLogStreams]
+                Resource:
+                  - !Sub "arn:aws:logs:${AWS::Region}:${AWS::AccountId}:log-group:/${Prefix}/webb/*"
+                  - !Sub "arn:aws:logs:${AWS::Region}:${AWS::AccountId}:log-group:/${Prefix}/webb/*:*"
+              - Effect: Allow
+                Action: ssm:GetParameter
+                Resource: !Sub "arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter/${Prefix}/cloudwatch-agent/config"
+              - Effect: Allow
+                Action: [ec2:DescribeTags, ec2:DescribeVolumes, logs:DescribeLogGroups]
+                Resource: "*"
+      Tags: [{ Key: Name, Value: !Sub "${Prefix}-web-role" }]
+
+  WebInstanceProfile:
+    Type: AWS::IAM::InstanceProfile
+    Properties:
+      InstanceProfileName: !Sub "${Prefix}-web-role"
+      Roles: [!Ref WebRole]
+
+  # ---------------------------------------------------------
+  # Regionspärr: gemensam for de manskliga rollerna. Globala tjanster
+  # (IAM, kostnader, support) ligger utanfor regionerna och undantas.
+  # ---------------------------------------------------------
+  BaraSverigePolicy:
+    Type: AWS::IAM::ManagedPolicy
+    Properties:
+      ManagedPolicyName: !Sub "${Prefix}-bara-sverige"
+      Description: Nekar allt utanfor eu-north-1 utom globala tjanster
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: NekaAndraRegioner
+            Effect: Deny
+            NotAction:
+              - iam:*
+              - sts:*
+              - organizations:*
+              - account:*
+              - budgets:*
+              - ce:*
+              - cur:*
+              - billing:*
+              - payments:*
+              - freetier:*
+              - pricing:*
+              - support:*
+              - health:*
+              - trustedadvisor:*
+              - notifications:*
+              - s3:ListAllMyBuckets
+              - s3:GetBucketLocation
+              - cloudfront:*
+              - route53:*
+            Resource: "*"
+            Condition:
+              StringNotEquals: { "aws:RequestedRegion": !Ref AWS::Region }
+
+  # ---------------------------------------------------------
+  # IT-drift: administrerar hela miljon, men bara med MFA och
+  # bara fran Nordviks admin-nat
+  # ---------------------------------------------------------
+  DriftRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub "${Prefix}-drift-admin"
+      Description: Nordviks IT-drift. Kraver MFA och admin-natet.
+      MaxSessionDuration: 14400
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: { AWS: !Sub "arn:aws:iam::${AWS::AccountId}:root" }
+            Action: sts:AssumeRole
+            Condition:
+              Bool: { "aws:MultiFactorAuthPresent": "true" }
+              IpAddress: { "aws:SourceIp": !Ref AdminCidr }
+      ManagedPolicyArns:
+        - !Sub "arn:${AWS::Partition}:iam::aws:policy/AdministratorAccess"
+        - !Ref BaraSverigePolicy
+      Tags: [{ Key: Name, Value: !Sub "${Prefix}-drift-admin" }]
+
+  # ---------------------------------------------------------
+  # Extern konsult: lasa instanser, larm och loggar. Aldrig data:
+  # backuperna och hemligheterna innehaller hyresgasternas uppgifter.
+  # ---------------------------------------------------------
+  KonsultRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub "${Prefix}-konsult-read"
+      Description: Extern konsult, bara lasbehorighet. Kraver MFA.
+      MaxSessionDuration: 3600
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: { AWS: !Sub "arn:aws:iam::${AWS::AccountId}:root" }
+            Action: sts:AssumeRole
+            Condition:
+              Bool: { "aws:MultiFactorAuthPresent": "true" }
+      ManagedPolicyArns:
+        - !Sub "arn:${AWS::Partition}:iam::aws:policy/job-function/ViewOnlyAccess"
+        - !Sub "arn:${AWS::Partition}:iam::aws:policy/CloudWatchReadOnlyAccess"
+        - !Ref BaraSverigePolicy
+      Policies:
+        - PolicyName: aldrig-data-eller-styrning
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Sid: IngenData
+                Effect: Deny
+                Action:
+                  - s3:GetObject*
+                  - secretsmanager:GetSecretValue
+                  - ssm:GetParameter*
+                  - kms:Decrypt
+                  - rds:DownloadDBLogFilePortion
+                  - ec2:GetConsoleOutput
+                  - ec2:GetConsoleScreenshot
+                Resource: "*"
+              - Sid: IngenStyrning
+                Effect: Deny
+                Action: [ssm:StartSession, ssm:SendCommand, ec2-instance-connect:*]
+                Resource: "*"
+      Tags: [{ Key: Name, Value: !Sub "${Prefix}-konsult-read" }]
+
+  # ---------------------------------------------------------
+  # Grupper och anvandare
+  # ---------------------------------------------------------
+  # Varje anvandare far byta sitt losenord och satta upp sin egen MFA,
+  # inget annat utan att forst ta en roll
+  EgenMfaPolicy:
+    Type: AWS::IAM::ManagedPolicy
+    Properties:
+      ManagedPolicyName: !Sub "${Prefix}-egen-mfa"
+      Description: Hantera eget losenord och egen MFA
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Action: [iam:GetUser, iam:ChangePassword, iam:ListMFADevices, iam:CreateVirtualMFADevice,
+                     iam:EnableMFADevice, iam:ResyncMFADevice, iam:DeleteVirtualMFADevice]
+            Resource:
+              - !Sub "arn:aws:iam::${AWS::AccountId}:user/${!aws:username}"
+              - !Sub "arn:aws:iam::${AWS::AccountId}:mfa/${!aws:username}"
+
+  DriftGroup:
+    Type: AWS::IAM::Group
+    Properties:
+      GroupName: !Sub "${Prefix}-drift"
+      ManagedPolicyArns: [!Ref EgenMfaPolicy]
+      Policies:
+        - PolicyName: ta-drift-rollen
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: sts:AssumeRole
+                Resource: !GetAtt DriftRole.Arn
+                Condition:
+                  Bool: { "aws:MultiFactorAuthPresent": "true" }
+                  IpAddress: { "aws:SourceIp": !Ref AdminCidr }
+
+  KonsultGroup:
+    Type: AWS::IAM::Group
+    Properties:
+      GroupName: !Sub "${Prefix}-konsult"
+      ManagedPolicyArns: [!Ref EgenMfaPolicy]
+      Policies:
+        - PolicyName: ta-konsult-rollen
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: sts:AssumeRole
+                Resource: !GetAtt KonsultRole.Arn
+                Condition:
+                  Bool: { "aws:MultiFactorAuthPresent": "true" }
+
+  # Nordviks tre personer i IT-drift och konsulten. Inga losenord eller
+  # nycklar skapas har.
+  Drift1:
+    Type: AWS::IAM::User
+    Properties: { UserName: !Sub "${Prefix}-drift-1", Groups: [!Ref DriftGroup] }
+  Drift2:
+    Type: AWS::IAM::User
+    Properties: { UserName: !Sub "${Prefix}-drift-2", Groups: [!Ref DriftGroup] }
+  Drift3:
+    Type: AWS::IAM::User
+    Properties: { UserName: !Sub "${Prefix}-drift-3", Groups: [!Ref DriftGroup] }
+  Konsult:
+    Type: AWS::IAM::User
+    Properties: { UserName: !Sub "${Prefix}-konsult", Groups: [!Ref KonsultGroup] }
+
+Outputs:
+  WebRoleName:
+    Value: !Ref WebRole
+    Export: { Name: !Sub "${Prefix}-web-role-name" }
+  WebRoleArn:
+    Value: !GetAtt WebRole.Arn
+  WebInstanceProfileArn:
+    Value: !GetAtt WebInstanceProfile.Arn
+    Export: { Name: !Sub "${Prefix}-web-profile-arn" }
+  DriftRoleArn:
+    Value: !GetAtt DriftRole.Arn
+  KonsultRoleArn:
+    Value: !GetAtt KonsultRole.Arn
+  AdminCidr:
+    Value: !Ref AdminCidr

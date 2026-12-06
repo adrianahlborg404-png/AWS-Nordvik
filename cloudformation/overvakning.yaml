@@ -1,0 +1,579 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  Nordvik Fastigheter AB, hyresgastportal. Stack: <prefix>-overvakning.
+  CloudWatch-agenten pa alla webbservrar (minne, disk, loggar) via SSM,
+  central loggning med sparade fragor, larm till driftmejlet, dashboard,
+  serverless canary och en manadsbudget med larm.
+
+# =============================================================
+# Lager 5 av 5: natverk -> data -> iam -> webb -> overvakning
+#
+# Nordviks krav: larm till driftmejlet vid CPU over 70 % i 5 minuter,
+# minne over 80 % eller disk over 80 %, och en budget med larm (120 USD).
+#
+# Hur agenten hamnar pa servrarna: en SSM State Manager-association
+# riktar sig mot taggen aws:autoscaling:groupName. Den kor pa alla
+# servrar som finns nu och pa varje ny server som Auto Scaling startar.
+# Serverrollens behorighet for agenten finns i iam-stacken.
+#
+# Vad som overvakas:
+#   CPU      AWS/EC2 per grupp (detaljerad overvakning, varje minut)
+#   Minne    CWAgent mem_used_percent   (EC2 mater inte minne sjalv)
+#   Disk     CWAgent disk_used_percent  (EC2 mater inte disk sjalv)
+#   Loggar   Apache, PHP-FPM, cloud-init, backup och databasens fellogg
+#   Utifran  Lambda-canary: svarar portalen och hur snabbt
+#   Plus     load balancern (5xx, friska servrar, svarstid), RDS och kostnad
+# =============================================================
+
+Parameters:
+  Prefix:
+    Type: String
+    Default: nordvik
+    AllowedPattern: "[a-z][a-z0-9-]*"
+  AlarmEmail:
+    Type: String
+    AllowedPattern: "[^@\\s]+@[^@\\s]+\\.[^@\\s]+"
+    Description: Nordviks driftmejl (under arbetet min egen adress). Bekrafta prenumerationen.
+  LogDays:
+    Type: Number
+    Default: 30
+    AllowedValues: [7, 14, 30, 60, 90]
+    Description: Hur lange loggarna sparas
+  CpuLimit:
+    Type: Number
+    Default: 70
+    Description: Nordviks krav, CPU over 70 % i 5 minuter
+  MemLimit:
+    Type: Number
+    Default: 80
+  DiskLimit:
+    Type: Number
+    Default: 80
+  BudgetUsd:
+    Type: Number
+    Default: 120
+    Description: Hogsta driftkostnad per manad
+
+Resources:
+  # ---------------------------------------------------------
+  # Larm skickas hit, och darifran som e-post
+  # ---------------------------------------------------------
+  AlarmTopic:
+    Type: AWS::SNS::Topic
+    Properties:
+      TopicName: !Sub "${Prefix}-larm"
+      DisplayName: Nordvik larm
+
+  AlarmEmailSubscription:
+    Type: AWS::SNS::Subscription
+    Properties:
+      TopicArn: !Ref AlarmTopic
+      Protocol: email
+      Endpoint: !Ref AlarmEmail
+
+  # ---------------------------------------------------------
+  # Central loggning: en loggrupp per typ av logg, en logstrom per
+  # server. Lagringstiden styrs har, sa loggarna inte vaxer for evigt.
+  # ---------------------------------------------------------
+  ApacheAccessLogs:
+    Type: AWS::Logs::LogGroup
+    Properties: { LogGroupName: !Sub "/${Prefix}/webb/apache-access", RetentionInDays: !Ref LogDays }
+  ApacheErrorLogs:
+    Type: AWS::Logs::LogGroup
+    Properties: { LogGroupName: !Sub "/${Prefix}/webb/apache-error", RetentionInDays: !Ref LogDays }
+  PhpLogs:
+    Type: AWS::Logs::LogGroup
+    Properties: { LogGroupName: !Sub "/${Prefix}/webb/php-fpm", RetentionInDays: !Ref LogDays }
+  CloudInitLogs:
+    Type: AWS::Logs::LogGroup
+    Properties: { LogGroupName: !Sub "/${Prefix}/webb/cloud-init", RetentionInDays: !Ref LogDays }
+  BackupLogs:
+    Type: AWS::Logs::LogGroup
+    Properties: { LogGroupName: !Sub "/${Prefix}/webb/backup", RetentionInDays: !Ref LogDays }
+
+  # ---------------------------------------------------------
+  # CloudWatch-agentens konfiguration, lagrad i SSM Parameter Store.
+  # aggregation_dimensions ger ocksa ett varde for hela gruppen, sa
+  # att larmen galler alla servrar oavsett hur manga som finns.
+  # ---------------------------------------------------------
+  AgentConfig:
+    Type: AWS::SSM::Parameter
+    Properties:
+      Name: !Sub "/${Prefix}/cloudwatch-agent/config"
+      Type: String
+      Description: CloudWatch-agentens konfiguration for Nordvik webbservrar
+      Value: !Sub |
+        {
+          "agent": { "metrics_collection_interval": 60, "run_as_user": "root" },
+          "metrics": {
+            "namespace": "CWAgent",
+            "append_dimensions": {
+              "AutoScalingGroupName": "${!aws:AutoScalingGroupName}",
+              "InstanceId": "${!aws:InstanceId}"
+            },
+            "aggregation_dimensions": [["AutoScalingGroupName"]],
+            "metrics_collected": {
+              "mem":  { "measurement": ["mem_used_percent"] },
+              "disk": { "measurement": ["used_percent"], "resources": ["/"], "drop_device": true }
+            }
+          },
+          "logs": {
+            "logs_collected": {
+              "files": {
+                "collect_list": [
+                  { "file_path": "/var/log/httpd/access_log",       "log_group_name": "/${Prefix}/webb/apache-access", "log_stream_name": "{instance_id}" },
+                  { "file_path": "/var/log/httpd/error_log",        "log_group_name": "/${Prefix}/webb/apache-error",  "log_stream_name": "{instance_id}" },
+                  { "file_path": "/var/log/php-fpm/www-error.log",  "log_group_name": "/${Prefix}/webb/php-fpm",       "log_stream_name": "{instance_id}" },
+                  { "file_path": "/var/log/cloud-init-output.log",  "log_group_name": "/${Prefix}/webb/cloud-init",    "log_stream_name": "{instance_id}" },
+                  { "file_path": "/var/log/nordvik-backup.log",    "log_group_name": "/${Prefix}/webb/backup",        "log_stream_name": "{instance_id}" }
+                ]
+              }
+            }
+          }
+        }
+
+  # Installerar och startar agenten pa varje server i gruppen, aven
+  # nya som Auto Scaling startar senare. Stacken blir klar forst nar
+  # agenten kor pa alla servrar.
+  AgentAssociation:
+    Type: AWS::SSM::Association
+    DependsOn: [AgentConfig, ApacheAccessLogs, ApacheErrorLogs, PhpLogs, CloudInitLogs, BackupLogs]
+    Properties:
+      AssociationName: !Sub "${Prefix}-cloudwatch-agent"
+      Name: AWS-RunShellScript
+      Targets:
+        - Key: tag:aws:autoscaling:groupName
+          Values: [!ImportValue { "Fn::Sub": "${Prefix}-asg-name" }]
+      Parameters:
+        commands:
+          - dnf install -y amazon-cloudwatch-agent
+          - !Sub "/opt/aws/amazon-cloudwatch-agent/bin/amazon-cloudwatch-agent-ctl -a fetch-config -m ec2 -s -c ssm:/${Prefix}/cloudwatch-agent/config"
+          - /opt/aws/amazon-cloudwatch-agent/bin/amazon-cloudwatch-agent-ctl -a status
+      WaitForSuccessTimeoutSeconds: 600
+
+  # ---------------------------------------------------------
+  # Matvarden ur loggarna (metric filters)
+  # ---------------------------------------------------------
+  Apache5xxFilter:
+    Type: AWS::Logs::MetricFilter
+    Properties:
+      LogGroupName: !Ref ApacheAccessLogs
+      FilterPattern: "[ip, ident, user, tid, anrop, status=5*, storlek, referer, agent]"
+      MetricTransformations:
+        - { MetricNamespace: Nordvik/Webb, MetricName: Apache5xx, MetricValue: "1", DefaultValue: 0, Unit: Count }
+
+  PhpFatalFilter:
+    Type: AWS::Logs::MetricFilter
+    Properties:
+      LogGroupName: !Ref PhpLogs
+      FilterPattern: '"PHP Fatal"'
+      MetricTransformations:
+        - { MetricNamespace: Nordvik/Webb, MetricName: PhpFatal, MetricValue: "1", DefaultValue: 0, Unit: Count }
+
+  # ---------------------------------------------------------
+  # Larm. Alla skickar till SNS bade nar de slar till och nar de
+  # aterstaller sig (OK), sa man vet nar problemet ar over.
+  # ---------------------------------------------------------
+  CpuAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub "${Prefix}-cpu-hog"
+      AlarmDescription: Snitt-CPU i gruppen over 70 % i 5 minuter (Nordviks krav)
+      Namespace: AWS/EC2
+      MetricName: CPUUtilization
+      Dimensions: [{ Name: AutoScalingGroupName, Value: !ImportValue { "Fn::Sub": "${Prefix}-asg-name" } }]
+      Statistic: Average
+      Period: 60
+      EvaluationPeriods: 5
+      Threshold: !Ref CpuLimit
+      ComparisonOperator: GreaterThanThreshold
+      TreatMissingData: missing
+      AlarmActions: [!Ref AlarmTopic]
+      OKActions: [!Ref AlarmTopic]
+
+  MemAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub "${Prefix}-minne-hogt"
+      AlarmDescription: Snitt-minne i gruppen over grans i 5 min (risk for swap och krascher)
+      Namespace: CWAgent
+      MetricName: mem_used_percent
+      Dimensions: [{ Name: AutoScalingGroupName, Value: !ImportValue { "Fn::Sub": "${Prefix}-asg-name" } }]
+      Statistic: Average
+      Period: 60
+      EvaluationPeriods: 5
+      Threshold: !Ref MemLimit
+      ComparisonOperator: GreaterThanThreshold
+      TreatMissingData: missing
+      AlarmActions: [!Ref AlarmTopic]
+      OKActions: [!Ref AlarmTopic]
+
+  DiskAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub "${Prefix}-disk-full"
+      AlarmDescription: Rotdisken pa nagon server over grans (loggar och uppdateringar fyller den)
+      Namespace: CWAgent
+      MetricName: disk_used_percent
+      Dimensions: [{ Name: AutoScalingGroupName, Value: !ImportValue { "Fn::Sub": "${Prefix}-asg-name" } }]
+      Statistic: Maximum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: !Ref DiskLimit
+      ComparisonOperator: GreaterThanThreshold
+      TreatMissingData: missing
+      AlarmActions: [!Ref AlarmTopic]
+      OKActions: [!Ref AlarmTopic]
+
+  UnhealthyAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub "${Prefix}-server-ohalsosam"
+      AlarmDescription: Minst en server klarar inte load balancerns health check i 2 min
+      Namespace: AWS/ApplicationELB
+      MetricName: UnHealthyHostCount
+      Dimensions:
+        - { Name: TargetGroup,  Value: !ImportValue { "Fn::Sub": "${Prefix}-tg-full-name" } }
+        - { Name: LoadBalancer, Value: !ImportValue { "Fn::Sub": "${Prefix}-alb-full-name" } }
+      Statistic: Maximum
+      Period: 60
+      EvaluationPeriods: 2
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref AlarmTopic]
+      OKActions: [!Ref AlarmTopic]
+
+  Alb5xxAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub "${Prefix}-alb-5xx"
+      AlarmDescription: Load balancern svarar med 5xx (ingen frisk server eller timeout)
+      Namespace: AWS/ApplicationELB
+      MetricName: HTTPCode_ELB_5XX_Count
+      Dimensions: [{ Name: LoadBalancer, Value: !ImportValue { "Fn::Sub": "${Prefix}-alb-full-name" } }]
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 10
+      ComparisonOperator: GreaterThanThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref AlarmTopic]
+      OKActions: [!Ref AlarmTopic]
+
+  Apache5xxAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub "${Prefix}-webb-5xx"
+      AlarmDescription: WordPress svarar med 5xx enligt Apache-loggarna (t.ex. databasfel)
+      Namespace: Nordvik/Webb
+      MetricName: Apache5xx
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 10
+      ComparisonOperator: GreaterThanThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref AlarmTopic]
+      OKActions: [!Ref AlarmTopic]
+
+  RdsCpuAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub "${Prefix}-db-cpu-hog"
+      AlarmDescription: Databasens CPU over 80 % i 10 min (databasen skalar inte med gruppen)
+      Namespace: AWS/RDS
+      MetricName: CPUUtilization
+      Dimensions: [{ Name: DBInstanceIdentifier, Value: !ImportValue { "Fn::Sub": "${Prefix}-db-instance-id" } }]
+      Statistic: Average
+      Period: 300
+      EvaluationPeriods: 2
+      Threshold: 80
+      ComparisonOperator: GreaterThanThreshold
+      TreatMissingData: missing
+      AlarmActions: [!Ref AlarmTopic]
+      OKActions: [!Ref AlarmTopic]
+
+  RdsStorageAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub "${Prefix}-db-lagring-lag"
+      AlarmDescription: Mindre an 2 GB ledigt i databasen
+      Namespace: AWS/RDS
+      MetricName: FreeStorageSpace
+      Dimensions: [{ Name: DBInstanceIdentifier, Value: !ImportValue { "Fn::Sub": "${Prefix}-db-instance-id" } }]
+      Statistic: Minimum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 2147483648
+      ComparisonOperator: LessThanThreshold
+      TreatMissingData: missing
+      AlarmActions: [!Ref AlarmTopic]
+      OKActions: [!Ref AlarmTopic]
+
+  # ---------------------------------------------------------
+  # Cloud native: serverless canary. En Lambda-funktion anropar sajten
+  # via load balancern var 5:e minut, precis som en besokare, och
+  # skickar SiteUp (1/0) och svarstid till CloudWatch. Den fangar fel
+  # som servrarna sjalva inte ser (DNS, load balancer, natverk).
+  # Ingen server att skota, och den kostar i praktiken inget.
+  # ---------------------------------------------------------
+  CanaryLogs:
+    Type: AWS::Logs::LogGroup
+    Properties: { LogGroupName: !Sub "/aws/lambda/${Prefix}-canary", RetentionInDays: !Ref LogDays }
+
+  CanaryRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub "${Prefix}-canary-role"
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - { Effect: Allow, Principal: { Service: lambda.amazonaws.com }, Action: sts:AssumeRole }
+      Policies:
+        - PolicyName: canary
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: [logs:CreateLogStream, logs:PutLogEvents]
+                Resource: !Sub "${CanaryLogs.Arn}"
+              - Effect: Allow
+                Action: cloudwatch:PutMetricData
+                Resource: "*"
+                Condition: { StringEquals: { "cloudwatch:namespace": Nordvik/Canary } }
+
+  CanaryFunction:
+    Type: AWS::Lambda::Function
+    DependsOn: CanaryLogs
+    Properties:
+      FunctionName: !Sub "${Prefix}-canary"
+      Description: Testar Nordvik WordPress utifran och skickar SiteUp och svarstid till CloudWatch
+      Runtime: python3.12
+      Handler: index.handler
+      Role: !GetAtt CanaryRole.Arn
+      Timeout: 15
+      MemorySize: 128
+      Environment:
+        Variables:
+          URL: !Sub
+            - "http://${Dns}/"
+            - Dns: !ImportValue { "Fn::Sub": "${Prefix}-alb-dns" }
+          SITE: !Ref Prefix
+          NAMESPACE: Nordvik/Canary
+      Code:
+        ZipFile: |
+          import os
+          import time
+          import urllib.error
+          import urllib.request
+
+          import boto3
+
+          cloudwatch = boto3.client("cloudwatch")
+
+
+          def handler(event, context):
+              url, site = os.environ["URL"], os.environ["SITE"]
+              start = time.time()
+              status, uppe = 0, 0
+              try:
+                  with urllib.request.urlopen(url, timeout=10) as svar:
+                      status = svar.status
+                      sida = svar.read(300000)
+                      # Uppe = 200 och en riktig WordPress-sida, inte bara nagot svar
+                      uppe = 1 if status == 200 and b"wp-" in sida else 0
+              except urllib.error.HTTPError as fel:  # sajten svarade, men med fel (t.ex. 502, 500)
+                  status = fel.code
+                  print(f"FEL: HTTP {fel.code}")
+              except Exception as fel:  # timeout, DNS-fel, ingen anslutning
+                  print(f"FEL: {fel}")
+              ms = (time.time() - start) * 1000
+              dim = [{"Name": "Site", "Value": site}]
+              cloudwatch.put_metric_data(
+                  Namespace=os.environ["NAMESPACE"],
+                  MetricData=[
+                      {"MetricName": "SiteUp", "Dimensions": dim, "Value": uppe, "Unit": "Count"},
+                      {"MetricName": "LatencyMs", "Dimensions": dim, "Value": ms, "Unit": "Milliseconds"},
+                  ],
+              )
+              print(f"{url} status={status} uppe={uppe} {ms:.0f} ms")
+              return {"uppe": uppe, "status": status, "ms": round(ms)}
+
+  CanarySchedule:
+    Type: AWS::Events::Rule
+    Properties:
+      Name: !Sub "${Prefix}-canary-schema"
+      Description: Kor canaryn var 5:e minut
+      ScheduleExpression: rate(5 minutes)
+      State: ENABLED
+      Targets:
+        - { Id: canary, Arn: !GetAtt CanaryFunction.Arn }
+
+  CanaryPermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref CanaryFunction
+      Action: lambda:InvokeFunction
+      Principal: events.amazonaws.com
+      SourceArn: !GetAtt CanarySchedule.Arn
+
+  CanaryAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub "${Prefix}-sajten-nere"
+      AlarmDescription: Canaryn far inget riktigt WordPress-svar tva ganger i rad (10 min)
+      Namespace: Nordvik/Canary
+      MetricName: SiteUp
+      Dimensions: [{ Name: Site, Value: !Ref Prefix }]
+      Statistic: Minimum
+      Period: 300
+      EvaluationPeriods: 2
+      Threshold: 1
+      ComparisonOperator: LessThanThreshold
+      TreatMissingData: breaching       # inga matvarden alls ar ocksa ett fel
+      AlarmActions: [!Ref AlarmTopic]
+      OKActions: [!Ref AlarmTopic]
+
+  # ---------------------------------------------------------
+  # Sparade fragor i CloudWatch Logs Insights
+  # ---------------------------------------------------------
+  QueryPerServer:
+    Type: AWS::Logs::QueryDefinition
+    Properties:
+      Name: !Sub "${Prefix}/Anrop per server och statuskod"
+      LogGroupNames: [!Ref ApacheAccessLogs]
+      QueryString: |
+        parse @message '* * * [*] "* * *" * *' as ip, ident, user, tid, metod, sokvag, protokoll, status, storlek
+        | stats count() as anrop by @logStream, status
+        | sort anrop desc
+
+  QueryTopSidor:
+    Type: AWS::Logs::QueryDefinition
+    Properties:
+      Name: !Sub "${Prefix}/Mest efterfragade sidor"
+      LogGroupNames: [!Ref ApacheAccessLogs]
+      QueryString: |
+        filter @message not like /ELB-HealthChecker/
+        | parse @message '* * * [*] "* * *" * *' as ip, ident, user, tid, metod, sokvag, protokoll, status, storlek
+        | stats count() as anrop by sokvag
+        | sort anrop desc
+        | limit 10
+
+  QueryFel:
+    Type: AWS::Logs::QueryDefinition
+    Properties:
+      Name: !Sub "${Prefix}/Fel i Apache och PHP"
+      LogGroupNames: [!Ref ApacheErrorLogs, !Ref PhpLogs, !Sub "/aws/rds/instance/${Prefix}-db/error"]
+      QueryString: |
+        fields @timestamp, @logStream, @message
+        | filter @message like /(?i)(error|fatal|warn)/
+        | sort @timestamp desc
+        | limit 50
+
+  QueryBackup:
+    Type: AWS::Logs::QueryDefinition
+    Properties:
+      Name: !Sub "${Prefix}/Backuper"
+      LogGroupNames: [!Ref BackupLogs]
+      QueryString: |
+        fields @timestamp, @logStream, @message
+        | filter @message like /Backup klar/
+        | sort @timestamp desc
+
+  # ---------------------------------------------------------
+  # Dashboard: hela losningen pa en sida
+  # ---------------------------------------------------------
+  Dashboard:
+    Type: AWS::CloudWatch::Dashboard
+    Properties:
+      DashboardName: !Sub "${Prefix}-drift"
+      DashboardBody: !Sub
+        - |
+          {
+            "widgets": [
+              { "type": "text", "x": 0, "y": 0, "width": 24, "height": 2,
+                "properties": { "markdown": "# Nordvik hyresgastportal - drift\nLoad balancer, Auto Scaling (2-6 servrar), webbservrar (CPU, minne, disk), databas Multi-AZ och canary. Larm skickas till driftmejlet via SNS." } },
+              { "type": "alarm", "x": 0, "y": 2, "width": 24, "height": 3,
+                "properties": { "title": "Larm", "alarms": [
+                  "${CpuAlarm.Arn}", "${MemAlarm.Arn}", "${DiskAlarm.Arn}", "${UnhealthyAlarm.Arn}", "${Alb5xxAlarm.Arn}",
+                  "${Apache5xxAlarm.Arn}", "${RdsCpuAlarm.Arn}", "${RdsStorageAlarm.Arn}", "${CanaryAlarm.Arn}" ] } },
+              { "type": "metric", "x": 0, "y": 5, "width": 8, "height": 6,
+                "properties": { "title": "Trafik genom load balancern", "region": "${AWS::Region}", "stat": "Sum", "period": 60,
+                  "metrics": [
+                    [ "AWS/ApplicationELB", "RequestCount", "LoadBalancer", "${Alb}", { "label": "Anrop" } ],
+                    [ ".", "HTTPCode_Target_2XX_Count", ".", ".", { "label": "2xx fran servrarna" } ],
+                    [ ".", "HTTPCode_ELB_5XX_Count", ".", ".", { "label": "5xx fran load balancern", "color": "#d62728" } ] ] } },
+              { "type": "metric", "x": 8, "y": 5, "width": 8, "height": 6,
+                "properties": { "title": "Servrar i gruppen", "region": "${AWS::Region}", "period": 60,
+                  "metrics": [
+                    [ "AWS/AutoScaling", "GroupDesiredCapacity", "AutoScalingGroupName", "${Asg}", { "label": "Onskat antal", "stat": "Average" } ],
+                    [ ".", "GroupInServiceInstances", ".", ".", { "label": "I tjanst", "stat": "Average" } ],
+                    [ "AWS/ApplicationELB", "HealthyHostCount", "TargetGroup", "${Tg}", "LoadBalancer", "${Alb}", { "label": "Friska i ALB", "stat": "Minimum" } ],
+                    [ ".", "UnHealthyHostCount", ".", ".", ".", ".", { "label": "Ohalsosamma i ALB", "stat": "Maximum", "color": "#d62728" } ] ] } },
+              { "type": "metric", "x": 16, "y": 5, "width": 8, "height": 6,
+                "properties": { "title": "Svarstid (sekunder)", "region": "${AWS::Region}", "period": 60,
+                  "metrics": [
+                    [ "AWS/ApplicationELB", "TargetResponseTime", "LoadBalancer", "${Alb}", { "label": "Snitt", "stat": "Average" } ],
+                    [ "...", { "label": "p90", "stat": "p90" } ] ] } },
+              { "type": "metric", "x": 0, "y": 11, "width": 8, "height": 6,
+                "properties": { "title": "CPU i gruppen (%)", "region": "${AWS::Region}", "stat": "Average", "period": 60,
+                  "yAxis": { "left": { "min": 0, "max": 100 } },
+                  "annotations": { "horizontal": [ { "label": "Larmgrans", "value": ${CpuLimit} } ] },
+                  "metrics": [ [ "AWS/EC2", "CPUUtilization", "AutoScalingGroupName", "${Asg}", { "label": "Snitt-CPU" } ] ] } },
+              { "type": "metric", "x": 8, "y": 11, "width": 8, "height": 6,
+                "properties": { "title": "Minne och disk (%), fran CloudWatch-agenten", "region": "${AWS::Region}", "stat": "Average", "period": 60,
+                  "yAxis": { "left": { "min": 0, "max": 100 } },
+                  "metrics": [
+                    [ "CWAgent", "mem_used_percent", "AutoScalingGroupName", "${Asg}", { "label": "Minne" } ],
+                    [ ".", "disk_used_percent", ".", ".", { "label": "Disk /", "stat": "Maximum" } ] ] } },
+              { "type": "metric", "x": 16, "y": 11, "width": 8, "height": 6,
+                "properties": { "title": "Canary: sajten utifran", "region": "${AWS::Region}", "period": 300,
+                  "metrics": [
+                    [ "Nordvik/Canary", "SiteUp", "Site", "${Prefix}", { "label": "Uppe (1/0)", "stat": "Minimum" } ],
+                    [ ".", "LatencyMs", ".", ".", { "label": "Svarstid ms", "stat": "Average", "yAxis": "right" } ] ] } },
+              { "type": "metric", "x": 0, "y": 17, "width": 12, "height": 6,
+                "properties": { "title": "Databasen (RDS)", "region": "${AWS::Region}", "stat": "Average", "period": 60,
+                  "metrics": [
+                    [ "AWS/RDS", "CPUUtilization", "DBInstanceIdentifier", "${Db}", { "label": "CPU %" } ],
+                    [ ".", "DatabaseConnections", ".", ".", { "label": "Anslutningar" } ],
+                    [ ".", "FreeStorageSpace", ".", ".", { "label": "Ledigt (byte)", "yAxis": "right" } ] ] } },
+              { "type": "log", "x": 12, "y": 17, "width": 12, "height": 6,
+                "properties": { "title": "Anrop per server (Apache-loggar)", "region": "${AWS::Region}", "view": "timeSeries", "stacked": false,
+                  "query": "SOURCE '/${Prefix}/webb/apache-access' | stats count() as anrop by bin(1m), @logStream" } }
+            ]
+          }
+        - Asg: !ImportValue { "Fn::Sub": "${Prefix}-asg-name" }
+          Alb: !ImportValue { "Fn::Sub": "${Prefix}-alb-full-name" }
+          Tg:  !ImportValue { "Fn::Sub": "${Prefix}-tg-full-name" }
+          Db:  !ImportValue { "Fn::Sub": "${Prefix}-db-instance-id" }
+
+  # ---------------------------------------------------------
+  # Budget: hogst 120 USD i manaden. Mejl nar 80 % ar forbrukat, nar
+  # prognosen for manaden passerar 100 % och nar 100 % ar forbrukat.
+  # Kontot anvands bara for portalen, sa budgeten galler hela kontot.
+  # ---------------------------------------------------------
+  MonthlyBudget:
+    Type: AWS::Budgets::Budget
+    Properties:
+      Budget:
+        BudgetName: !Sub "${Prefix}-manadsbudget"
+        BudgetType: COST
+        TimeUnit: MONTHLY
+        BudgetLimit: { Amount: !Ref BudgetUsd, Unit: USD }
+      NotificationsWithSubscribers:
+        - Notification: { NotificationType: ACTUAL, ComparisonOperator: GREATER_THAN, Threshold: 80, ThresholdType: PERCENTAGE }
+          Subscribers: [{ SubscriptionType: EMAIL, Address: !Ref AlarmEmail }]
+        - Notification: { NotificationType: FORECASTED, ComparisonOperator: GREATER_THAN, Threshold: 100, ThresholdType: PERCENTAGE }
+          Subscribers: [{ SubscriptionType: EMAIL, Address: !Ref AlarmEmail }]
+        - Notification: { NotificationType: ACTUAL, ComparisonOperator: GREATER_THAN, Threshold: 100, ThresholdType: PERCENTAGE }
+          Subscribers: [{ SubscriptionType: EMAIL, Address: !Ref AlarmEmail }]
+
+Outputs:
+  BudgetName: { Value: !Ref MonthlyBudget }
+  DashboardUrl:
+    Value: !Sub "https://${AWS::Region}.console.aws.amazon.com/cloudwatch/home?region=${AWS::Region}#dashboards/dashboard/${Prefix}-drift"
+  AlarmTopicArn: { Value: !Ref AlarmTopic }
+  CanaryFunction: { Value: !Ref CanaryFunction }
+  AgentAssociationId: { Value: !GetAtt AgentAssociation.AssociationId }
+  AgentConfigParameter: { Value: !Ref AgentConfig }
